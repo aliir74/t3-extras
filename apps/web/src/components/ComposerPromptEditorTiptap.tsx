@@ -43,6 +43,7 @@ import type {
 } from "@t3tools/contracts";
 import {
   serializeAssistantCitation,
+  assistantCitationUserComment,
   withAssistantCitationComment,
 } from "@t3tools/shared/assistantCitations";
 import {
@@ -1888,7 +1889,7 @@ function ComposerPromptEditorTiptapInner(
       const dismissal = resolveAssistantCitationCommentDismissal({
         reason: "none",
         draft: draft.comment,
-        savedComment: citation.comment,
+        savedComment: assistantCitationUserComment(citation),
       });
       if (dismissal.kind !== "commit") return;
       const next = withAssistantCitationComment(citation, dismissal.comment);

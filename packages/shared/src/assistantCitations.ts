@@ -31,12 +31,69 @@ function encodePathPart(value: string): string {
   );
 }
 
+// A quote from an html_render page names the page in its comment: the comment is the one field a
+// server passes to the model as written, so this needs no wire change. The reader's own comment
+// follows it, and the UI shows only that.
+const HTML_RENDER_SOURCE_PREFIX = 'Quoted from the HTML page "';
+const HTML_RENDER_SOURCE_SUFFIX = '" that the assistant published with html_render.';
+const HTML_RENDER_SOURCE =
+  /^Quoted from the HTML page "([^\n]*)" that the assistant published with html_render\.(?:\n\n([\s\S]*))?$/;
+const HTML_RENDER_SOURCE_MAX_TITLE_LENGTH = 200;
+
+function htmlRenderSource(comment: string | undefined) {
+  const match = comment === undefined ? null : HTML_RENDER_SOURCE.exec(comment);
+  return match ? { title: match[1]!, comment: match[2] } : undefined;
+}
+
+/** The title of the html_render page a citation quotes, if it quotes one. */
+export function assistantCitationHtmlRenderTitle(citation: AssistantCitation): string | undefined {
+  return htmlRenderSource(citation.comment)?.title;
+}
+
+/** The reader's own comment, without the html_render page it names. */
+export function assistantCitationUserComment(citation: AssistantCitation): string | undefined {
+  const source = htmlRenderSource(citation.comment);
+  return source ? source.comment : citation.comment;
+}
+
+/** The longest comment the reader can add, after the html_render page the citation names. */
+export function assistantCitationMaxCommentLength(citation: AssistantCitation): number {
+  const title = assistantCitationHtmlRenderTitle(citation);
+  return title === undefined
+    ? ASSISTANT_CITATION_MAX_COMMENT_LENGTH
+    : ASSISTANT_CITATION_MAX_COMMENT_LENGTH - htmlRenderComment(title, "x").length + 1;
+}
+
+function htmlRenderComment(title: string, comment: string) {
+  const source = `${HTML_RENDER_SOURCE_PREFIX}${title}${HTML_RENDER_SOURCE_SUFFIX}`;
+  return comment ? `${source}\n\n${comment}` : source;
+}
+
+/** Marks a citation as quoting the html_render page titled `title`, keeping the reader's comment. */
+export function withAssistantCitationHtmlRender(
+  citation: AssistantCitation,
+  title: string,
+): AssistantCitation {
+  let pageTitle = title.replace(/\s+/g, " ").trim();
+  let end = Math.min(pageTitle.length, HTML_RENDER_SOURCE_MAX_TITLE_LENGTH);
+  if (splitsSurrogatePair(pageTitle, end)) end -= 1;
+  pageTitle = pageTitle.slice(0, end);
+  return {
+    ...citation,
+    comment: htmlRenderComment(pageTitle, assistantCitationUserComment(citation)?.trim() ?? ""),
+  };
+}
+
 export function withAssistantCitationComment(
   citation: AssistantCitation,
   comment: string,
 ): AssistantCitation {
   const { comment: _previousComment, ...source } = citation;
-  const trimmedComment = comment.trim();
+  // A caller may pass a citation's whole comment back; its page note is never doubled.
+  const marked = htmlRenderSource(comment.trim());
+  const trimmedComment = marked ? (marked.comment ?? "").trim() : comment.trim();
+  const title = assistantCitationHtmlRenderTitle(citation);
+  if (title !== undefined) return { ...source, comment: htmlRenderComment(title, trimmedComment) };
   return trimmedComment ? { ...source, comment: trimmedComment } : source;
 }
 
@@ -105,7 +162,10 @@ export function parseAssistantCitationHref(href: string): AssistantCitation | nu
 }
 
 export function assistantCitationLabel(citation: AssistantCitation): string {
-  const preview = (citation.comment?.trim() || citation.text).replace(/\s+/g, " ");
+  const preview = (assistantCitationUserComment(citation)?.trim() || citation.text).replace(
+    /\s+/g,
+    " ",
+  );
   if (preview.length <= 64) return preview;
   let end = 64;
   const previous = preview.charCodeAt(end - 1);
@@ -140,9 +200,8 @@ export function assistantCitationsToPlainText(prompt: string): string {
   return prompt.replace(CITATION_LINK, (source: string, href: string) => {
     const citation = parseAssistantCitationHref(href);
     if (!citation) return source;
-    return citation.comment === undefined
-      ? citation.text
-      : `${citation.text}\nComment: ${citation.comment}`;
+    const comment = assistantCitationUserComment(citation);
+    return comment === undefined ? citation.text : `${citation.text}\nComment: ${comment}`;
   });
 }
 
@@ -199,6 +258,14 @@ export function renderAssistantCitationsAsText(prompt: string): string {
   }
   return text + prompt.slice(cursor);
 }
+
+const ASSISTANT_TEXT_CONTROL_SELECTOR =
+  "button, input, textarea, select, [role=button], [contenteditable]";
+/** Elements whose text a quote never includes. HTML render pages walk the same lists. */
+export const ASSISTANT_TEXT_EXCLUDED_SELECTOR = `${ASSISTANT_TEXT_CONTROL_SELECTOR}, [hidden], [aria-hidden=true], script, style, template, noscript, svg`;
+/** Elements that separate their text from their neighbours' with a newline. */
+export const ASSISTANT_TEXT_BLOCK_SELECTOR =
+  "address, article, aside, blockquote, dd, div, dl, dt, figcaption, figure, footer, h1, h2, h3, h4, h5, h6, header, hr, li, main, nav, ol, p, pre, section, table, td, th, tr, ul";
 
 export type AssistantTextSelector = {
   readonly text: string;

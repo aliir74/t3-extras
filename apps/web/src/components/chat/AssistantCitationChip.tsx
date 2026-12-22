@@ -1,8 +1,11 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { AssistantCitation, ResponseContextRecord } from "@t3tools/contracts";
 import {
+  assistantCitationHtmlRenderTitle,
   assistantCitationLabel,
+  assistantCitationUserComment,
   serializeAssistantCitation,
+  withAssistantCitationComment,
 } from "@t3tools/shared/assistantCitations";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useGT } from "gt-react";
@@ -128,14 +131,20 @@ export function AssistantCitationEmbed({
 }) {
   const gt = useGT();
   const wholeResponse = citation.prefix === "" && citation.suffix === "";
-  const { comment, ...quoted } = citation;
+  const quoted = withAssistantCitationComment(citation, "");
+  const pageTitle = assistantCitationHtmlRenderTitle(citation);
   return (
     <ResponseCard
       citation={citation}
       copyMarkdown={serializeAssistantCitation(citation)}
       cardCopyMarkdown={serializeAssistantCitation(quoted)}
-      label={gt`Go to quoted response: ${{ label: assistantCitationLabel(quoted) }}`}
-      comment={comment}
+      label={
+        pageTitle !== undefined
+          ? gt`View cited text in ${{ title: pageTitle }}`
+          : gt`Go to quoted response: ${{ label: assistantCitationLabel(quoted) }}`
+      }
+      title={pageTitle !== undefined ? gt`From HTML page ${{ title: pageTitle }}` : undefined}
+      comment={assistantCitationUserComment(citation)}
       leading={leading}
       trailing={trailing}
       preview={
@@ -218,7 +227,7 @@ export function AssistantCitationChip({
     const dismissal = resolveAssistantCitationCommentDismissal({
       reason,
       draft: draftCommentRef.current,
-      savedComment: citation.comment,
+      savedComment: assistantCitationUserComment(citation),
     });
     if (dismissal.kind === "commit") return commentEditor?.onSave(dismissal.comment) ?? true;
     return dismissal.kind !== "keep-open";
@@ -248,23 +257,26 @@ export function AssistantCitationChip({
       onUnavailable: onSourceUnavailable,
     });
   }, [citation, commentOpen, sourceAnchor, unavailableSourceAnchor]);
-  const popupAnchor = activeSourceAnchor
-    ? {
-        contextElement: activeSourceAnchor.source,
-        getBoundingClientRect: () => {
-          const rects = activeSourceAnchor.range.getClientRects();
-          const rect =
-            rects.item(rects.length - 1) ?? activeSourceAnchor.range.getBoundingClientRect();
-          // Code blocks and tables scroll sideways inside the message, so the cited
-          // text can end in their hidden overflow. Base UI only shifts the popup while
-          // it still touches the anchor, so clamp the anchor to the message's width.
-          const bounds = activeSourceAnchor.source.getBoundingClientRect();
-          const left = Math.min(Math.max(rect.left, bounds.left), bounds.right);
-          const right = Math.max(Math.min(rect.right, bounds.right), left);
-          return new DOMRect(left, rect.top, right - left, rect.height);
-        },
-      }
-    : undefined;
+  const popupAnchor =
+    activeSourceAnchor?.kind === "html-render"
+      ? { contextElement: activeSourceAnchor.frame, getBoundingClientRect: activeSourceAnchor.rect }
+      : activeSourceAnchor
+        ? {
+            contextElement: activeSourceAnchor.source,
+            getBoundingClientRect: () => {
+              const rects = activeSourceAnchor.range.getClientRects();
+              const rect =
+                rects.item(rects.length - 1) ?? activeSourceAnchor.range.getBoundingClientRect();
+              // Code blocks and tables scroll sideways inside the message, so the cited
+              // text can end in their hidden overflow. Base UI only shifts the popup while
+              // it still touches the anchor, so clamp the anchor to the message's width.
+              const bounds = activeSourceAnchor.source.getBoundingClientRect();
+              const left = Math.min(Math.max(rect.left, bounds.left), bounds.right);
+              const right = Math.max(Math.min(rect.right, bounds.right), left);
+              return new DOMRect(left, rect.top, right - left, rect.height);
+            },
+          }
+        : undefined;
   const label = assistantCitationLabel(citation);
   const composerSourceLink = (
     <Link
@@ -298,7 +310,11 @@ export function AssistantCitationChip({
           }}
         >
           <PopoverTrigger
-            aria-label={citation.comment ? gt`Edit citation comment` : gt`Add comment to citation`}
+            aria-label={
+              assistantCitationUserComment(citation)
+                ? gt`Edit citation comment`
+                : gt`Add comment to citation`
+            }
             data-citation-comment-trigger="true"
             render={<ContextChipAction />}
           >

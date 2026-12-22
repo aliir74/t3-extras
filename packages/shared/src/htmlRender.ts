@@ -5,6 +5,15 @@ import {
   type ThemeColors,
 } from "./themePalettes.ts";
 import { EVENT_CODE_SHORTCUT_KEYS } from "./keybindings.ts";
+import {
+  ASSISTANT_CITATION_CONTEXT_LENGTH,
+  ASSISTANT_CITATION_MAX_TEXT_LENGTH,
+} from "@t3tools/contracts";
+import {
+  ASSISTANT_TEXT_BLOCK_SELECTOR,
+  ASSISTANT_TEXT_EXCLUDED_SELECTOR,
+  type AssistantTextSelector,
+} from "./assistantCitations.ts";
 
 export const HTML_RENDER_TOOL_NAME = "html_render";
 export const HTML_RENDER_MIN_HEIGHT = 80;
@@ -304,6 +313,535 @@ if (window.parent !== window) {
   }, true);
 }
 </script>`;
+
+const SELECTION_CHANGED_METHOD = "t3/notifications/selection-changed";
+const CLEAR_SELECTION_METHOD = "t3/notifications/clear-selection";
+const HIGHLIGHT_QUOTE_METHOD = "t3/notifications/highlight-quote";
+const HIGHLIGHT_RESULT_METHOD = "t3/notifications/highlight-result";
+const HTML_RENDER_MAX_SELECTION_RECTS = 32;
+const HTML_RENDER_MAX_HIGHLIGHT_ID_LENGTH = 64;
+// One unit over the cite limit, so the host can offer "Shorten selection".
+const HTML_RENDER_MAX_SELECTION_TEXT = ASSISTANT_CITATION_MAX_TEXT_LENGTH + 1;
+/** Matches the host's citation reveal, so a quote in a page flashes as long as one in a reply. */
+const HTML_RENDER_HIGHLIGHT_MS = 2_400;
+
+/**
+ * Added by the client to pages it loads with htmlRenderBridgedPage. It reports the reader's
+ * selection as a quote selector and paints a cited quote. Its text walk follows the host's
+ * (apps/web/src/lib/assistantTextSelection.ts), and also skips text the page does not render;
+ * capture and reveal both use it, so a quote's offsets resolve in the page that made it.
+ */
+// The tags stay outside String.raw: bundlers rewrite "</script>" in literals to "<\/script>", which a
+// raw template would keep.
+export const HTML_RENDER_SELECTION_SCRIPT = `<script>${String.raw`
+(() => {
+  if (window.parent === window || window.__t3Selection) return;
+  window.__t3Selection = 1;
+  const host = window.parent;
+  const EXCLUDED = ${JSON.stringify(ASSISTANT_TEXT_EXCLUDED_SELECTOR)};
+  const BLOCK = ${JSON.stringify(ASSISTANT_TEXT_BLOCK_SELECTOR)};
+  const CONTEXT = ${ASSISTANT_CITATION_CONTEXT_LENGTH};
+  const MAX_TEXT = ${HTML_RENDER_MAX_SELECTION_TEXT};
+  const MAX_RECTS = ${HTML_RENDER_MAX_SELECTION_RECTS};
+  const HIGHLIGHT = "t3-render-citation";
+  const style = document.createElement("style");
+  style.textContent = "::highlight(" + HIGHLIGHT + "){background-color:rgb(250 204 21 / 0.45);color:inherit}";
+  (document.head || document.documentElement).appendChild(style);
+  const send = (method, params) => host.postMessage({ jsonrpc: "2.0", method, params }, "*");
+
+  // A quote holds only text the reader can see: CSS can hide text that the DOM still holds,
+  // such as a closed tab panel or <details> body, and native copy leaves it out too.
+  // display:contents has no box of its own, so checkVisibility reports it hidden; its children
+  // are checked instead.
+  const rendered = (element) => {
+    const style = getComputedStyle(element);
+    if (style.display === "contents") return true;
+    return element.checkVisibility
+      ? element.checkVisibility({ opacityProperty: true })
+      : style.display !== "none";
+  };
+  // A closed <details> shows only its summary; checkVisibility misses text slotted straight in.
+  const closedDetails = (element) => element.tagName === "DETAILS" && !element.open;
+  const shown = (text) => {
+    let element = text.parentElement;
+    if (!element || closedDetails(element) || getComputedStyle(element).visibility !== "visible") {
+      return false;
+    }
+    while (element && getComputedStyle(element).display === "contents") element = element.parentElement;
+    return !element || rendered(element);
+  };
+
+  const readText = (root) => {
+    const parts = [];
+    const chunks = [];
+    let length = 0;
+    let separator = false;
+    const append = (node, text) => {
+      if (separator && length > 0) {
+        parts.push("\n");
+        length += 1;
+      }
+      separator = false;
+      chunks.push({ node, start: length, end: length + text.length });
+      parts.push(text);
+      length += text.length;
+    };
+    // visibility:hidden is inherited but a child can undo it, so it is read per element.
+    const visit = (node, visible) => {
+      if (node.nodeType === 3) {
+        if (visible && node.length > 0) append(node, node.data);
+        return;
+      }
+      if (node.nodeType !== 1 || node.matches(EXCLUDED) || !rendered(node)) return;
+      const block = node.matches(BLOCK);
+      if (block || node.tagName === "BR") separator = true;
+      const childrenVisible = getComputedStyle(node).visibility === "visible";
+      const closed = closedDetails(node);
+      for (const child of node.childNodes) {
+        if (!closed || (child.nodeType === 1 && child.tagName === "SUMMARY")) {
+          visit(child, childrenVisible);
+        }
+      }
+      if (block) separator = true;
+    };
+    visit(root, true);
+    return { text: parts.join(""), chunks };
+  };
+
+  const collapse = (text) => text.replace(/\s+/g, " ");
+  const splitsPair = (text, offset) => {
+    const before = text.charCodeAt(offset - 1);
+    const after = text.charCodeAt(offset);
+    return before >= 0xd800 && before <= 0xdbff && after >= 0xdc00 && after <= 0xdfff;
+  };
+  const createSelector = (text, rawStart, rawEnd) => {
+    const quote = text.slice(rawStart, rawEnd);
+    if (quote.trim().length === 0) return null;
+    const normalized = collapse(text);
+    let start = collapse(text.slice(0, rawStart)).length;
+    if (rawStart > 0 && /\s/.test(text[rawStart - 1]) && /\s/.test(text[rawStart])) start -= 1;
+    const end = collapse(text.slice(0, rawEnd)).length;
+    let prefixStart = Math.max(0, start - CONTEXT);
+    let suffixEnd = Math.min(normalized.length, end + CONTEXT);
+    if (splitsPair(normalized, prefixStart)) prefixStart += 1;
+    if (splitsPair(normalized, suffixEnd)) suffixEnd -= 1;
+    return {
+      text: quote,
+      start,
+      end,
+      prefix: normalized.slice(prefixStart, start),
+      suffix: normalized.slice(end, suffixEnd),
+    };
+  };
+
+  const unselectable = (text) =>
+    !!text.parentElement && getComputedStyle(text.parentElement).userSelect === "none";
+  // A paragraph selection can end at the next block's offset 0; walk to the text actually selected.
+  const boundary = (range, node, last) => {
+    if (!range.intersectsNode(node)) return null;
+    if (node.nodeType === 3) {
+      const start = node === range.startContainer ? range.startOffset : 0;
+      const end = node === range.endContainer ? range.endOffset : node.length;
+      return start < end && !unselectable(node) && shown(node) ? node : null;
+    }
+    for (
+      let child = last ? node.lastChild : node.firstChild;
+      child !== null;
+      child = last ? child.previousSibling : child.nextSibling
+    ) {
+      const found = boundary(range, child, last);
+      if (found !== null) return found;
+    }
+    return null;
+  };
+  const excluded = (text) => !!text.parentElement && !!text.parentElement.closest(EXCLUDED);
+
+  const capture = () => {
+    const root = document.body;
+    const selection = document.getSelection();
+    if (!root || !selection || selection.isCollapsed || selection.rangeCount !== 1) return null;
+    const range = selection.getRangeAt(0).cloneRange();
+    const first = boundary(range, range.commonAncestorContainer, false);
+    const last = boundary(range, range.commonAncestorContainer, true);
+    if (first === null || last === null || !root.contains(first) || !root.contains(last)) {
+      return null;
+    }
+    range.setStart(first, first === range.startContainer ? range.startOffset : 0);
+    range.setEnd(last, last === range.endContainer ? range.endOffset : last.length);
+    if (range.collapsed || excluded(first) || excluded(last)) return null;
+    const stream = readText(root);
+    let rawStart = null;
+    let rawEnd = 0;
+    for (const chunk of stream.chunks) {
+      if (!range.intersectsNode(chunk.node)) continue;
+      const start = range.startContainer === chunk.node ? range.startOffset : 0;
+      const end = range.endContainer === chunk.node ? range.endOffset : chunk.end - chunk.start;
+      if (start === end) continue;
+      if (rawStart === null) rawStart = chunk.start + start;
+      rawEnd = chunk.start + end;
+    }
+    if (rawStart === null) return null;
+    const selector = createSelector(stream.text, rawStart, rawEnd);
+    if (selector === null) return null;
+    const rects = [];
+    for (const rect of range.getClientRects()) {
+      if (!(rect.width > 0 && rect.height > 0)) continue;
+      const box = { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom };
+      if (rects.length < MAX_RECTS) {
+        rects.push(box);
+        continue;
+      }
+      const tail = rects[MAX_RECTS - 1];
+      tail.left = Math.min(tail.left, box.left);
+      tail.top = Math.min(tail.top, box.top);
+      tail.right = Math.max(tail.right, box.right);
+      tail.bottom = Math.max(tail.bottom, box.bottom);
+    }
+    if (rects.length === 0) return null;
+    const block = (first.parentElement && first.parentElement.closest(BLOCK)) || root;
+    return {
+      ...selector,
+      text: selector.text.slice(0, MAX_TEXT),
+      rects,
+      anchorLeft: block.getBoundingClientRect().left,
+    };
+  };
+
+  let frame = 0;
+  let pointerDown = false;
+  let reportedNull = false;
+  const report = () => {
+    frame = 0;
+    if (pointerDown) return;
+    let selection = null;
+    try {
+      selection = capture();
+    } catch {}
+    if (selection === null && reportedNull) return;
+    reportedNull = selection === null;
+    send(${JSON.stringify(SELECTION_CHANGED_METHOD)}, { selection });
+  };
+  const schedule = () => {
+    if (!frame) frame = requestAnimationFrame(report);
+  };
+  const release = () => {
+    pointerDown = false;
+    schedule();
+  };
+  document.addEventListener("selectionchange", schedule);
+  addEventListener("pointerdown", () => { pointerDown = true; }, true);
+  addEventListener("pointerup", release, true);
+  addEventListener("pointercancel", release, true);
+  addEventListener("keyup", schedule, true);
+  addEventListener("scroll", () => {
+    const selection = document.getSelection();
+    if (selection && !selection.isCollapsed) schedule();
+  }, { capture: true, passive: true });
+
+  const findQuote = (text, selector) => {
+    const normalized = collapse(text);
+    const quote = collapse(String(selector.text));
+    if (quote.trim().length === 0) return null;
+    const prefix = collapse(String(selector.prefix));
+    const suffix = collapse(String(selector.suffix));
+    const matchesContext = (start, end) =>
+      normalized.slice(Math.max(0, start - prefix.length), start) === prefix &&
+      normalized.slice(end, end + suffix.length) === suffix;
+    let match =
+      Number.isSafeInteger(selector.start) &&
+      Number.isSafeInteger(selector.end) &&
+      selector.start >= 0 &&
+      selector.end - selector.start === quote.length &&
+      normalized.slice(selector.start, selector.end) === quote &&
+      matchesContext(selector.start, selector.end)
+        ? { start: selector.start, end: selector.end }
+        : null;
+    let onlyQuote = null;
+    let count = 0;
+    for (let start = normalized.indexOf(quote); start !== -1; start = normalized.indexOf(quote, start + 1)) {
+      const end = start + quote.length;
+      count += 1;
+      onlyQuote = { start, end };
+      if (!matchesContext(start, end)) continue;
+      if (match !== null && match.start !== start) return null;
+      match = { start, end };
+    }
+    return match || (count === 1 ? onlyQuote : null);
+  };
+  const rawOffset = (text, normalizedOffset) => {
+    let offset = 0;
+    for (const match of text.matchAll(/\s+|\S+/g)) {
+      const whitespace = /\s/.test(match[0][0]);
+      const length = whitespace ? 1 : match[0].length;
+      if (normalizedOffset <= offset + length) {
+        return match.index + (whitespace && normalizedOffset > offset ? match[0].length : normalizedOffset - offset);
+      }
+      offset += length;
+    }
+    return text.length;
+  };
+  const resolveQuote = (selector) => {
+    const stream = readText(document.body);
+    const match = findQuote(stream.text, selector);
+    if (match === null) return null;
+    const start = rawOffset(stream.text, match.start);
+    const end = rawOffset(stream.text, match.end);
+    const first = stream.chunks.find((chunk) => chunk.end > start);
+    const last = stream.chunks.findLast((chunk) => chunk.start < end);
+    if (!first || !last) return null;
+    const range = document.createRange();
+    range.setStart(first.node, Math.max(0, start - first.start));
+    range.setEnd(last.node, Math.min(last.node.length, end - last.start));
+    return range.collapsed ? null : range;
+  };
+  // A page taller than its frame, or a quote in the page's own scroll box, needs scrolling before
+  // the quote is measured. This moves the quote itself into view, not its element, which can be
+  // the scroll box. Scroll offsets set inside the page never move the host.
+  const nearest = (start, end, low, high) =>
+    start < low ? start - low : end > high ? Math.min(end - high, start - low) : 0;
+  const scrollIntoPage = (range) => {
+    const page = document.scrollingElement || document.documentElement;
+    for (let element = range.startContainer.parentElement; element; element = element.parentElement) {
+      const isPage = element === page;
+      const style = getComputedStyle(element);
+      const canY = isPage || /auto|scroll|overlay/.test(style.overflowY);
+      const canX = isPage || /auto|scroll|overlay/.test(style.overflowX);
+      if (!isPage && element === document.body) continue;
+      if ((!canY || element.scrollHeight <= element.clientHeight) &&
+          (!canX || element.scrollWidth <= element.clientWidth)) {
+        if (isPage) break;
+        continue;
+      }
+      const quote = range.getBoundingClientRect();
+      const box = isPage
+        ? { top: 0, left: 0 }
+        : (() => {
+            const rect = element.getBoundingClientRect();
+            return { top: rect.top + element.clientTop, left: rect.left + element.clientLeft };
+          })();
+      const height = isPage ? innerHeight : element.clientHeight;
+      const width = isPage ? innerWidth : element.clientWidth;
+      const top = canY ? nearest(quote.top, quote.bottom, box.top, box.top + height) : 0;
+      const left = canX ? nearest(quote.left, quote.right, box.left, box.left + width) : 0;
+      if (top || left) (isPage ? window : element).scrollBy({ top, left, behavior: "instant" });
+      if (isPage) break;
+    }
+  };
+  let clearHighlight = 0;
+  const highlight = (params) => {
+    let range = null;
+    try {
+      if (document.body) range = resolveQuote(params);
+    } catch {}
+    const result = { id: params.id, found: range !== null };
+    if (range !== null) {
+      if (window.CSS && CSS.highlights && window.Highlight) {
+        CSS.highlights.set(HIGHLIGHT, new Highlight(range));
+        clearTimeout(clearHighlight);
+        clearHighlight = setTimeout(() => CSS.highlights.delete(HIGHLIGHT), ${HTML_RENDER_HIGHLIGHT_MS});
+      }
+      scrollIntoPage(range);
+      const box = range.getBoundingClientRect();
+      result.rect = { left: box.left, top: box.top, right: box.right, bottom: box.bottom };
+    }
+    send(${JSON.stringify(HIGHLIGHT_RESULT_METHOD)}, result);
+  };
+  addEventListener("message", (event) => {
+    const data = event.data;
+    const params = data && data.params;
+    if (event.source !== host || !data || data.jsonrpc !== "2.0") return;
+    if (data.method === ${JSON.stringify(CLEAR_SELECTION_METHOD)}) {
+      const selection = document.getSelection();
+      if (selection) selection.removeAllRanges();
+    } else if (
+      data.method === ${JSON.stringify(HIGHLIGHT_QUOTE_METHOD)} &&
+      params &&
+      typeof params.id === "string"
+    ) {
+      highlight(params);
+    }
+  });
+})();
+`}</script>`;
+
+const BLOCKED_METHOD = "t3/notifications/blocked";
+
+// A srcdoc page inherits the app's CSP; the first violation asks the client to load the page's own
+// URL instead. font-src violations are ignored so missing remote fonts fall back to system fonts
+// without dropping the selection bridge.
+const BLOCKED_LISTENER = `addEventListener("securitypolicyviolation",function f(e){var d=e.effectiveDirective||e.violatedDirective||"";if(d==="font-src")return;removeEventListener("securitypolicyviolation",f);if(parent!==window)parent.postMessage({jsonrpc:"2.0",method:${JSON.stringify(BLOCKED_METHOD)}},"*");});`;
+
+// Where the publish-time bootstrap starts; the client's markup goes right before it.
+const BOOTSTRAP_START = '<style id="t3-theme">';
+// The publish-time bootstrap reads and rewrites the URL itself, so the scans skip it.
+const BOOTSTRAP_MARKUP = /<style id="t3-theme">[\s\S]*?<\/style><script>[\s\S]*?<\/script>/;
+const URL_STATE = /location\.hash|hashchange|:target\b|history\.(?:push|replace)State/;
+// A URL starting with `//` after `=`, a quote, a backtick or `(`: an attribute, a CSS url(), a
+// string. It cannot resolve against about:srcdoc and fails without a CSP report, so the scan is
+// broad; a false match only costs the bridge. A `//` URL the page builds at run time is missed.
+const PROTOCOL_RELATIVE = /[=("'`]\s*\/\/[^\s/"'`)\\]/;
+// The page's own <base> would lose to the client's, which keeps in-page links in the page.
+const OWN_BASE = /<base\b/i;
+// Remote scripts, stylesheets and module imports, which an app CSP restricting script-src or
+// style-src blocks. A miss only costs a reload: the blocked report still catches it.
+const REMOTE_RESOURCE =
+  /<script\b(?:[^"'<>]|"[^"]*"|'[^']*')*?\ssrc\s*=\s*["']?\s*(?:https?:)?\/\/|<link\b(?:[^"'<>]|"[^"]*"|'[^']*')*?\shref\s*=\s*["']?\s*(?:https?:)?\/\/|@import\b|\bimport\s*(?:\(\s*|[\w$*{},\s]{0,500}?\bfrom\s*)["'](?:https?:)?\/\//i;
+
+/**
+ * True when the page must load from its own URL, without the client's bridge: it has no
+ * publish-time bootstrap, keeps state in its URL, has `//` URLs or its own <base>, which need the
+ * page's real URL, or loads remote code or styles that a restrictive app CSP (`restrictiveCsp`)
+ * would block.
+ */
+export function htmlRenderNeedsOwnUrl(
+  html: string,
+  options: { readonly restrictiveCsp: boolean },
+): boolean {
+  if (!html.includes(BOOTSTRAP_START)) return true;
+  const page = html.replace(BOOTSTRAP_MARKUP, "");
+  return (
+    URL_STATE.test(page) ||
+    PROTOCOL_RELATIVE.test(page) ||
+    OWN_BASE.test(page) ||
+    (options.restrictiveCsp && REMOTE_RESOURCE.test(page))
+  );
+}
+
+/**
+ * The page as a sandboxed srcdoc document with the client's bridges. Ahead of the bootstrap: a
+ * <base> keeping in-page links in the page, the theme fragment, the blocked report. After the
+ * page: the fullscreen Escape and selection bridges. Null when the page has no bootstrap.
+ */
+export function htmlRenderBridgedPage(
+  html: string,
+  options: { readonly fullscreen: boolean; readonly fragment: string },
+): string | null {
+  const at = html.indexOf(BOOTSTRAP_START);
+  if (at === -1) return null;
+  const fragment = JSON.stringify(options.fragment).replace(/</g, "\\u003c");
+  return (
+    html.slice(0, at) +
+    `<base href="about:srcdoc"><script>try{history.replaceState(null,"",${fragment});}catch(e){}${BLOCKED_LISTENER}</script>` +
+    html.slice(at) +
+    (options.fullscreen ? HTML_RENDER_ESCAPE_SCRIPT : "") +
+    HTML_RENDER_SELECTION_SCRIPT
+  );
+}
+
+export function isHtmlRenderBlocked(data: unknown): boolean {
+  if (typeof data !== "object" || data === null) return false;
+  const { jsonrpc, method } = data as Record<string, unknown>;
+  return jsonrpc === "2.0" && method === BLOCKED_METHOD;
+}
+
+export interface HtmlRenderRect {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+}
+
+/** A selection inside a page, in the page's own text stream and frame-viewport pixels. */
+export interface HtmlRenderSelection extends AssistantTextSelector {
+  readonly rects: ReadonlyArray<HtmlRenderRect>;
+  readonly anchorLeft: number;
+}
+
+function readHtmlRenderRect(value: unknown): HtmlRenderRect | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const { left, top, right, bottom } = value as Record<string, unknown>;
+  if (
+    typeof left !== "number" ||
+    typeof top !== "number" ||
+    typeof right !== "number" ||
+    typeof bottom !== "number" ||
+    ![left, top, right, bottom].every(Number.isFinite) ||
+    right <= left ||
+    bottom <= top
+  ) {
+    return undefined;
+  }
+  return { left, top, right, bottom };
+}
+
+/** Undefined when the message is not a valid selection report, null when the page cleared it. */
+export function readHtmlRenderSelection(data: unknown): HtmlRenderSelection | null | undefined {
+  if (typeof data !== "object" || data === null) return undefined;
+  const { jsonrpc, method, params } = data as Record<string, unknown>;
+  if (jsonrpc !== "2.0" || method !== SELECTION_CHANGED_METHOD) return undefined;
+  if (typeof params !== "object" || params === null) return undefined;
+  const { selection } = params as Record<string, unknown>;
+  if (selection === null) return null;
+  if (typeof selection !== "object" || selection === undefined) return undefined;
+  const { text, start, end, prefix, suffix, rects, anchorLeft } = selection as Record<
+    string,
+    unknown
+  >;
+  if (
+    typeof text !== "string" ||
+    text.length === 0 ||
+    text.length > HTML_RENDER_MAX_SELECTION_TEXT ||
+    !Number.isSafeInteger(start) ||
+    !Number.isSafeInteger(end) ||
+    (start as number) < 0 ||
+    (end as number) <= (start as number) ||
+    typeof prefix !== "string" ||
+    prefix.length > ASSISTANT_CITATION_CONTEXT_LENGTH ||
+    typeof suffix !== "string" ||
+    suffix.length > ASSISTANT_CITATION_CONTEXT_LENGTH ||
+    typeof anchorLeft !== "number" ||
+    !Number.isFinite(anchorLeft) ||
+    !Array.isArray(rects) ||
+    rects.length === 0 ||
+    rects.length > HTML_RENDER_MAX_SELECTION_RECTS
+  ) {
+    return undefined;
+  }
+  const boxes = rects.flatMap((rect: unknown) => readHtmlRenderRect(rect) ?? []);
+  if (boxes.length !== rects.length) return undefined;
+  return {
+    text,
+    start: start as number,
+    end: end as number,
+    prefix,
+    suffix,
+    rects: boxes,
+    anchorLeft,
+  };
+}
+
+export function readHtmlRenderHighlightResult(
+  data: unknown,
+): { readonly id: string; readonly found: boolean; readonly rect?: HtmlRenderRect } | undefined {
+  if (typeof data !== "object" || data === null) return undefined;
+  const { jsonrpc, method, params } = data as Record<string, unknown>;
+  if (jsonrpc !== "2.0" || method !== HIGHLIGHT_RESULT_METHOD) return undefined;
+  if (typeof params !== "object" || params === null) return undefined;
+  const { id, found, rect } = params as Record<string, unknown>;
+  if (
+    typeof id !== "string" ||
+    id.length === 0 ||
+    id.length > HTML_RENDER_MAX_HIGHLIGHT_ID_LENGTH ||
+    typeof found !== "boolean"
+  ) {
+    return undefined;
+  }
+  const box = found ? readHtmlRenderRect(rect) : undefined;
+  return box === undefined ? { id, found } : { id, found, rect: box };
+}
+
+export function htmlRenderClearSelectionMessage() {
+  return { jsonrpc: "2.0", method: CLEAR_SELECTION_METHOD, params: {} } as const;
+}
+
+export function htmlRenderHighlightMessage(id: string, selector: AssistantTextSelector) {
+  const { text, start, end, prefix, suffix } = selector;
+  return {
+    jsonrpc: "2.0",
+    method: HIGHLIGHT_QUOTE_METHOD,
+    params: { id, text, start, end, prefix, suffix },
+  } as const;
+}
 
 export function readHtmlRenderContentHeight(data: unknown): number | undefined {
   if (typeof data !== "object" || data === null) return undefined;

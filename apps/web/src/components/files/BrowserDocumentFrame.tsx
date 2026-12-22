@@ -16,11 +16,19 @@ import {
   HTML_RENDER_CONTAIN_SCROLL_FRAGMENT,
   htmlRenderThemeFragment,
   htmlRenderThemeMessage,
+  htmlRenderClearSelectionMessage,
+  htmlRenderHighlightMessage,
   htmlRenderResult,
+  type HtmlRenderSelection,
   readHtmlRenderContentHeight,
+  readHtmlRenderHighlightResult,
   readHtmlRenderImageRequest,
   readHtmlRenderKeyDown,
   readHtmlRenderLinkRequest,
+  readHtmlRenderSelection,
+  isHtmlRenderBlocked,
+  htmlRenderBridgedPage,
+  type HtmlRenderTheme,
 } from "@t3tools/shared/htmlRender";
 import {
   isMacPlatform,
@@ -33,6 +41,7 @@ import {
   Suspense,
   useEffect,
   useEffectEvent,
+  useImperativeHandle,
   useLayoutEffect,
   useRef,
   useState,
@@ -46,6 +55,8 @@ import { ExpandedImageDialog } from "~/components/chat/ExpandedImageDialog";
 import type { ExpandedImagePreview } from "~/components/chat/ExpandedImagePreview";
 import { useHtmlRenderTheme } from "~/hooks/useHtmlRenderTheme";
 import { shortcutConflictKey } from "~/keybindings";
+import { loadHtmlRenderMarkup } from "~/lib/htmlRenderPage";
+import type { HtmlRenderBridge } from "~/lib/htmlRenderSelection";
 import { useOpenIssueLink } from "~/lib/openIssueLink";
 import { useOpenChangeRequestLink } from "~/lib/openPullRequestLink";
 import { readLocalApi } from "~/localApi";
@@ -305,8 +316,17 @@ function FileDocument(props: {
   );
 }
 
-/** Keep the initial URL while mounted; re-signing must not reload the page. */
-export function HtmlRenderDocument(props: {
+// A page without the selection bridge never answers.
+const HTML_RENDER_HIGHLIGHT_TIMEOUT_MS = 3_000;
+const NO_BRIDGE = { found: false, unavailable: true } as const;
+
+interface PendingHighlight {
+  readonly message: ReturnType<typeof htmlRenderHighlightMessage>;
+  readonly resolve: (result: Awaited<ReturnType<HtmlRenderBridge["highlight"]>>) => void;
+  timer: ReturnType<typeof setTimeout> | null;
+}
+
+type HtmlRenderDocumentProps = {
   readonly src: string;
   readonly title: string;
   readonly frameRef?: React.RefObject<HTMLIFrameElement | null>;
@@ -318,13 +338,104 @@ export function HtmlRenderDocument(props: {
   readonly containScroll?: boolean | undefined;
   /** Reports fullscreen changes so virtualized rows can stay mounted. */
   readonly onFullscreenChange?: ((fullscreen: boolean) => void) | undefined;
-}) {
+  /** The reader's selection in a page that carries the selection bridge; null clears it. */
+  readonly onSelection?: ((selection: HtmlRenderSelection | null) => void) | undefined;
+  readonly bridgeRef?: React.Ref<HtmlRenderBridge> | undefined;
+  /**
+   * Adds the selection bridge: the page at `url` (its plain asset URL) is fetched and run as a
+   * srcdoc document in the same sandbox. Without it, or when that fails, the frame loads `src`.
+   */
+  readonly bridge?: HtmlRenderDocumentBridge | undefined;
+};
+
+export interface HtmlRenderDocumentBridge {
+  readonly url: string;
+  readonly fullscreen: boolean;
+  /**
+   * A URL to load the page from without the bridge, signed for long enough to load it now, or null
+   * when none can be had. A blocked report can arrive long after the frame mounted.
+   */
+  readonly freshSrc: () => Promise<string | null>;
+}
+
+function htmlRenderFrameFragment(theme: HtmlRenderTheme, containScroll: boolean | undefined) {
+  return `${htmlRenderThemeFragment(theme)}${containScroll ? HTML_RENDER_CONTAIN_SCROLL_FRAGMENT : ""}`;
+}
+
+type HtmlRenderDocumentPage =
+  | { readonly src: string; readonly srcDoc?: undefined }
+  | { readonly srcDoc: string };
+
+/** Keep the initial URL while mounted; re-signing must not reload the page. */
+export function HtmlRenderDocument({ bridge, ...props }: HtmlRenderDocumentProps) {
+  const theme = useHtmlRenderTheme();
+  const [initial] = useState(() => ({ src: props.src, bridge }));
+  const [page, setPage] = useState<HtmlRenderDocumentPage | null>(() =>
+    initial.bridge === undefined ? { src: initial.src } : null,
+  );
+  // Built once: a theme change reaches the page by message, and must not reload it.
+  const buildPage = useEffectEvent((html: string, fullscreen: boolean) =>
+    htmlRenderBridgedPage(html, {
+      fullscreen,
+      fragment: htmlRenderFrameFragment(theme, props.containScroll),
+    }),
+  );
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- fetches the page once to add the selection bridge
+  useEffect(() => {
+    if (initial.bridge === undefined) return;
+    const { fullscreen } = initial.bridge;
+    const controller = new AbortController();
+    void loadHtmlRenderMarkup(initial.bridge.url, { signal: controller.signal }).then((html) => {
+      if (controller.signal.aborted) return;
+      const srcDoc = html === null ? null : buildPage(html, fullscreen);
+      setPage(srcDoc === null ? { src: initial.src } : { srcDoc });
+    });
+    return () => controller.abort();
+  }, [initial]);
+  // The latest provider, whose connection may have changed since mount.
+  const freshSrc = useEffectEvent(() => (bridge ?? initial.bridge)?.freshSrc() ?? null);
+  const fallingBackRef = useRef(false);
+  const fallBack = async () => {
+    if (fallingBackRef.current) return;
+    fallingBackRef.current = true;
+    const src = await Promise.resolve(freshSrc()).catch(() => null);
+    // Without a URL the bridged page stays: it rendered, and only what the CSP blocked is missing.
+    if (src !== null) setPage({ src });
+  };
+  if (page === null) return null;
+  const bridged = page.srcDoc !== undefined;
+  return (
+    <HtmlRenderPage
+      key={bridged ? "bridged" : page.src}
+      {...props}
+      src={page.srcDoc === undefined ? page.src : initial.src}
+      srcDoc={page.srcDoc}
+      bridgeless={initial.bridge !== undefined && !bridged}
+      // The dialog's initial focus ran before this frame existed.
+      focusOnMount={initial.bridge !== undefined && props.onUnhandledEscape !== undefined}
+      onBlocked={bridged ? () => void fallBack() : undefined}
+    />
+  );
+}
+
+function HtmlRenderPage(
+  props: Omit<HtmlRenderDocumentProps, "bridge"> & {
+    /** The bridged page markup; the frame then ignores `src`. */
+    readonly srcDoc: string | undefined;
+    /** The page has no selection bridge, so a reveal settles at once. */
+    readonly bridgeless: boolean;
+    /** The page reported that the app's CSP blocked something it loads. */
+    readonly onBlocked: (() => void) | undefined;
+    readonly focusOnMount: boolean;
+  },
+) {
   const theme = useHtmlRenderTheme();
   const internalFrameRef = useRef<HTMLIFrameElement>(null);
   const frameRef = props.frameRef ?? internalFrameRef;
-  const [src] = useState(
-    () =>
-      `${props.src.split("#", 1)[0]}${htmlRenderThemeFragment(theme)}${props.containScroll ? HTML_RENDER_CONTAIN_SCROLL_FRAGMENT : ""}`,
+  const [src] = useState(() =>
+    props.srcDoc === undefined
+      ? `${props.src.split("#", 1)[0]}${htmlRenderFrameFragment(theme, props.containScroll)}`
+      : undefined,
   );
   const [loaded, setLoaded] = useState(false);
   const [expandedImage, setExpandedImage] = useState<ExpandedImagePreview | null>(null);
@@ -415,13 +526,96 @@ export function HtmlRenderDocument(props: {
     onFullscreenChange?.(true);
     return () => onFullscreenChange?.(false);
   }, [expandedImage, onFullscreenChange]);
+  const pageLoadedRef = useRef(false);
+  const highlightsRef = useRef(new Map<string, PendingHighlight>());
+  const nextHighlightIdRef = useRef(0);
+  const settleHighlight = (
+    id: string,
+    result: Awaited<ReturnType<HtmlRenderBridge["highlight"]>>,
+  ) => {
+    const pending = highlightsRef.current.get(id);
+    if (pending === undefined) return;
+    if (pending.timer !== null) clearTimeout(pending.timer);
+    highlightsRef.current.delete(id);
+    pending.resolve(result);
+  };
+  // The timeout starts once the page can answer, so a lazy frame that loads late still paints.
+  const sendHighlight = (id: string, pending: PendingHighlight) => {
+    const target = frameRef.current?.contentWindow;
+    if (!pageLoadedRef.current || !target) return;
+    target.postMessage(pending.message, "*");
+    if (pending.timer !== null) clearTimeout(pending.timer);
+    pending.timer = setTimeout(
+      () => settleHighlight(id, NO_BRIDGE),
+      HTML_RENDER_HIGHLIGHT_TIMEOUT_MS,
+    );
+  };
+  useImperativeHandle(props.bridgeRef, () => ({
+    clearSelection: () => {
+      frameRef.current?.contentWindow?.postMessage(htmlRenderClearSelectionMessage(), "*");
+    },
+    highlight: (selector) =>
+      new Promise((resolve) => {
+        if (props.bridgeless) {
+          resolve(NO_BRIDGE);
+          return;
+        }
+        nextHighlightIdRef.current += 1;
+        const id = `t3-highlight-${nextHighlightIdRef.current}`;
+        const pending: PendingHighlight = {
+          message: htmlRenderHighlightMessage(id, selector),
+          resolve,
+          timer: null,
+        };
+        highlightsRef.current.set(id, pending);
+        sendHighlight(id, pending);
+      }),
+  }));
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- settles highlight requests the unmounted page can no longer answer
+  useEffect(() => {
+    const highlights = highlightsRef.current;
+    return () => {
+      for (const pending of highlights.values()) {
+        if (pending.timer !== null) clearTimeout(pending.timer);
+        pending.resolve(NO_BRIDGE);
+      }
+      highlights.clear();
+    };
+  }, []);
   // Links, keys and images require frame focus and recent reader activity: a page can take
   // focus by script, so this blocks opens on load, though not a page that waits for the
   // reader's next input.
   const onFrameMessage = useEffectEvent((frame: HTMLIFrameElement, event: MessageEvent) => {
+    // A page can forge this too; it can only make itself reload without the bridge.
+    if (isHtmlRenderBlocked(event.data)) {
+      props.onBlocked?.();
+      return;
+    }
     const height = readHtmlRenderContentHeight(event.data);
     if (height !== undefined) {
       props.onContentHeight?.(height);
+      return;
+    }
+    // A reveal runs while the frame is unfocused, so replies are matched by id, not focus.
+    const highlightResult = readHtmlRenderHighlightResult(event.data);
+    if (highlightResult !== undefined) {
+      const { id, ...result } = highlightResult;
+      settleHighlight(id, result);
+      return;
+    }
+    // A drag outlasts transient activation, so a selection needs only focus and past activation.
+    // hasBeenActive is host-wide (any click in the app), so it does not prove the reader touched
+    // this frame; a focused page can post any selection. That only shows the frame's toolbar:
+    // text reaches the composer only when the reader presses Cite.
+    const selection = readHtmlRenderSelection(event.data);
+    if (selection !== undefined) {
+      if (selection === null) props.onSelection?.(null);
+      else if (
+        document.activeElement === frame &&
+        navigator.userActivation?.hasBeenActive !== false
+      ) {
+        props.onSelection?.(selection);
+      }
       return;
     }
     if (document.activeElement !== frame) return;
@@ -451,6 +645,20 @@ export function HtmlRenderDocument(props: {
       setExpandedImage({ images: [...imageRequest.images], index: imageRequest.index });
     }
   });
+  const { focusOnMount } = props;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- moves focus into a fullscreen frame that mounted after its dialog took focus
+  useEffect(() => {
+    const frame = frameRef.current;
+    const active = document.activeElement;
+    if (!focusOnMount || !frame) return;
+    if (
+      active === null ||
+      active === document.body ||
+      frame.closest("[role=dialog]")?.contains(active)
+    ) {
+      frame.focus();
+    }
+  }, [focusOnMount, frameRef]);
   // Attach at commit because a fast page may post its initial height before passive effects run.
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- attaches a window message listener for the iframe at commit, before its first height post
   useLayoutEffect(() => {
@@ -467,7 +675,9 @@ export function HtmlRenderDocument(props: {
       <iframe
         ref={frameRef}
         src={src}
+        srcDoc={props.srcDoc}
         title={props.title}
+        data-html-render-frame=""
         // Never allow-same-origin: the opaque origin keeps the page out of the app's session.
         sandbox="allow-scripts allow-forms"
         // Lets a page's video or image viewer take the screen.
@@ -483,6 +693,8 @@ export function HtmlRenderDocument(props: {
           // Covers a theme change that landed while the page was loading.
           postTheme();
           postShortcuts();
+          pageLoadedRef.current = true;
+          for (const [id, pending] of highlightsRef.current) sendHighlight(id, pending);
         }}
         // Match the blank document's scheme to avoid dark-mode white flashes, then follow the app after load.
         className={cn("border-0 scheme-light", props.className)}

@@ -1,3 +1,7 @@
+# T3 Extras
+
+An independent fork of [T3 Code](https://github.com/pingdotgg/t3code) with [seven optional desktop features](apps/web/src/extras/README.md) and text citations for HTML renders. The upstream download links below install standard T3 Code.
+
 <p align="center">
   <a href="https://t3.codes">
     <img src="./assets/prod/t3-black-web-icon-192x192.png" width="80" height="80" alt="T3 Code logo" />

@@ -1,12 +1,15 @@
 import { type AssistantCitation } from "@t3tools/contracts";
 
 import { mathWrapperOf } from "../markdown-clipboard";
+import type { HtmlRenderBridge } from "./htmlRenderSelection";
 
 export {
   createAssistantTextSelector,
   findAssistantCitationText,
 } from "@t3tools/shared/assistantCitations";
 import {
+  ASSISTANT_TEXT_BLOCK_SELECTOR,
+  ASSISTANT_TEXT_EXCLUDED_SELECTOR,
   createAssistantTextSelector,
   findAssistantCitationText,
   splitsSurrogatePair,
@@ -14,16 +17,33 @@ import {
 } from "@t3tools/shared/assistantCitations";
 export type { AssistantTextSelector } from "@t3tools/shared/assistantCitations";
 
-export type AssistantCitationSourceAnchor = {
+export type AssistantCitationTextAnchor = {
+  kind?: "text";
   source: HTMLElement;
   range: Range;
   viewport: HTMLElement;
 };
 
+/** A quote inside an HTML render, whose text lives in the frame's own document. */
+export type AssistantCitationHtmlRenderAnchor = {
+  kind: "html-render";
+  /** The row wrapper that holds the frame. */
+  source: HTMLElement;
+  frame: HTMLIFrameElement;
+  viewport: HTMLElement;
+  bridge: HtmlRenderBridge;
+  /** Where the quote is in the host viewport, clamped to the frame. */
+  rect: () => DOMRect;
+};
+
+export type AssistantCitationSourceAnchor =
+  | AssistantCitationTextAnchor
+  | AssistantCitationHtmlRenderAnchor;
+
 export function findAssistantCitationSourceAnchor(
   document: Document,
   citation: AssistantCitation,
-): AssistantCitationSourceAnchor | null {
+): AssistantCitationTextAnchor | null {
   const source = [
     ...document.querySelectorAll<HTMLElement>("[data-assistant-citation-source]"),
   ].find(
@@ -33,15 +53,14 @@ export function findAssistantCitationSourceAnchor(
       element.dataset.assistantCitationThread === citation.threadId,
   );
   const viewport = source?.closest<HTMLElement>("[data-assistant-citation-viewport]");
-  if (!source || !viewport) return null;
+  // An HTML render's text is in its frame; only the frame that cited it can anchor the editor.
+  if (!source || !viewport || source.querySelector("[data-html-render-frame]")) return null;
   const range = resolveAssistantCitationRange(source, citation);
   return range ? { source, range, viewport } : null;
 }
 
-const CONTROL_SELECTOR = "button, input, textarea, select, [role=button], [contenteditable]";
-const EXCLUDED_SELECTOR = `${CONTROL_SELECTOR}, [hidden], [aria-hidden=true], script, style, template, noscript, svg`;
-const BLOCK_SELECTOR =
-  "address, article, aside, blockquote, dd, div, dl, dt, figcaption, figure, footer, h1, h2, h3, h4, h5, h6, header, hr, li, main, nav, ol, p, pre, section, table, td, th, tr, ul";
+const EXCLUDED_SELECTOR = ASSISTANT_TEXT_EXCLUDED_SELECTOR;
+const BLOCK_SELECTOR = ASSISTANT_TEXT_BLOCK_SELECTOR;
 
 /** A text node, or a whole rendered formula standing for its TeX. */
 type TextChunk = { node: Text | Element; start: number; end: number };

@@ -23183,5 +23183,8 @@
   "cae9a2562d292fb2": "Supprimé lorsque vous vous déconnectez de T3 Connect ou changez de compte.",
   "d26940b4c84bc412": "Impossible d’associer directement",
   "cf60d69dc03bf548": "Cette route a été modifiée ou supprimée pendant l’association.",
-  "7fb949a3145125c8": "Association…"
+  "7fb949a3145125c8": "Association…",
+  "a29d64277004f18b": ["Voir le texte cité dans ", ["title"]],
+  "13494efaee7b10a3": ["Extrait de la page HTML ", ["title"]],
+  "74b71f35bd925aa1": "Affichage de la page. La citation enregistrée n’a pas changé."
 }

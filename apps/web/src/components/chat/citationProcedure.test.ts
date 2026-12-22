@@ -173,6 +173,37 @@ describe("citedThreadSnapshot", () => {
       }),
     ).toEqual({ message: null, hasMoreHistory: false, deferredTurnFolds: 0 });
   });
+
+  it("finds a quote's completed html_render item by its item id", () => {
+    const render = (status: string) =>
+      ({
+        projection: {
+          visibleTurnItems: [
+            {
+              position: 0,
+              visibility: "local",
+              sourceThreadId: "thread-1",
+              sourceItemId: "cited",
+              item: {
+                id: "cited",
+                type: "dynamic_tool",
+                status,
+                toolName: "mcp__t3-code__html_render",
+                output: {
+                  htmlRender: { attachmentId: "render.html", title: "Report", height: 300 },
+                },
+              },
+            },
+          ],
+        },
+      }) as unknown as NonNullable<Parameters<typeof citedThreadSnapshot>[0]["thread"]>;
+    expect(
+      citedThreadSnapshot({ ...unloaded, status: "live", thread: render("completed") }),
+    ).toMatchObject({ message: "assistant" });
+    expect(
+      citedThreadSnapshot({ ...unloaded, status: "live", thread: render("inProgress") }),
+    ).toMatchObject({ message: null });
+  });
 });
 
 describe("resolveCitationPhase", () => {
@@ -219,5 +250,22 @@ describe("resolveCitationPhase", () => {
       _tag: "ready",
       rowId: "cited-row",
     });
+  });
+
+  it("is ready on the row of a quoted HTML render, which its item id names", () => {
+    const render: TimelineEntry = {
+      kind: "html-render",
+      id: messageId,
+      createdAt: at,
+      runId,
+      htmlRender: { attachmentId: "render.html", title: "Report", height: 300 },
+    };
+    expect(phase({ entries: [render] })).toEqual({ _tag: "expanding" });
+    expect(
+      phase({
+        entries: [render],
+        rows: [{ ...render, kind: "html-render" } as MessagesTimelineRow],
+      }),
+    ).toEqual({ _tag: "ready", rowId: messageId });
   });
 });

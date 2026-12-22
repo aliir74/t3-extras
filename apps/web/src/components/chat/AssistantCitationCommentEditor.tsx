@@ -1,4 +1,8 @@
-import { ASSISTANT_CITATION_MAX_COMMENT_LENGTH, type AssistantCitation } from "@t3tools/contracts";
+import type { AssistantCitation } from "@t3tools/contracts";
+import {
+  assistantCitationMaxCommentLength,
+  assistantCitationUserComment,
+} from "@t3tools/shared/assistantCitations";
 import { T, useGT, Var } from "gt-react";
 import {
   use,
@@ -44,7 +48,9 @@ export function AssistantCitationCommentEditor({
 }) {
   const gt = useGT();
   const locale = useFormattingLocale();
-  const [comment, setComment] = useState(citation.comment ?? "");
+  const [comment, setComment] = useState(assistantCitationUserComment(citation) ?? "");
+  // A quote from an HTML render keeps room for the page it names.
+  const maximumCommentLengthForCitation = assistantCitationMaxCommentLength(citation);
   const localInputRef = useRef<HTMLTextAreaElement | null>(null);
   const textareaRef = inputRef ?? localInputRef;
   const { environmentId, projectId } = use(ComposerContextActionsContext);
@@ -80,15 +86,15 @@ export function AssistantCitationCommentEditor({
       return true;
     },
   }));
-  const commentTooLong = comment.length > ASSISTANT_CITATION_MAX_COMMENT_LENGTH;
+  const commentTooLong = comment.length > maximumCommentLengthForCitation;
   const submit = () => {
     speech.submitAfterDictation((text) => {
-      if (text.length <= ASSISTANT_CITATION_MAX_COMMENT_LENGTH) onSubmit(text);
+      if (text.length <= maximumCommentLengthForCitation) onSubmit(text);
     });
   };
   const submitAndSend = () => {
     speech.submitAfterDictation((text) => {
-      if (text.length <= ASSISTANT_CITATION_MAX_COMMENT_LENGTH) (onSubmitAndSend ?? onSubmit)(text);
+      if (text.length <= maximumCommentLengthForCitation) (onSubmitAndSend ?? onSubmit)(text);
     });
   };
 
@@ -138,7 +144,7 @@ export function AssistantCitationCommentEditor({
         <p role="status" className="pt-1 text-xs text-destructive">
           <T>
             Comments can contain up to{" "}
-            <Var>{ASSISTANT_CITATION_MAX_COMMENT_LENGTH.toLocaleString(locale)}</Var> characters.
+            <Var>{maximumCommentLengthForCitation.toLocaleString(locale)}</Var> characters.
           </T>
         </p>
       ) : null}

@@ -1,6 +1,17 @@
 import { describe, expect, it } from "vite-plus/test";
-import { EnvironmentId, MessageId, ThreadId, type AssistantCitation } from "@t3tools/contracts";
 import {
+  ASSISTANT_CITATION_MAX_COMMENT_LENGTH,
+  ASSISTANT_CITATION_MAX_TEXT_LENGTH,
+  EnvironmentId,
+  MessageId,
+  ThreadId,
+  type AssistantCitation,
+} from "@t3tools/contracts";
+import {
+  assistantCitationHtmlRenderTitle,
+  assistantCitationLabel,
+  assistantCitationMaxCommentLength,
+  assistantCitationUserComment,
   assistantCitationsToPlainText,
   collectAssistantCitations,
   expandAssistantCitationsForProvider,
@@ -9,6 +20,7 @@ import {
   renderAssistantCitationsAsText,
   serializeAssistantCitation,
   withAssistantCitationComment,
+  withAssistantCitationHtmlRender,
 } from "./assistantCitations.ts";
 
 const citation: AssistantCitation = {
@@ -148,6 +160,58 @@ describe("assistant citation references", () => {
 
     expect(assistantCitationsToPlainText(prompt)).toBe(
       `${citation.text}${second.text}\n${citation.text}`,
+    );
+  });
+
+  // The parser here is the one a stock server runs, so a quote from an HTML render must use only
+  // its fields and caps; the page it names travels in the comment.
+  it("names an HTML render page in a citation a stock server parses, at every cap", () => {
+    const rendered = withAssistantCitationHtmlRender(citation, `${"😀".repeat(90)}\n"a" & (b) `);
+    expect(assistantCitationHtmlRenderTitle(rendered)).toBe(`${"😀".repeat(90)} "a" & (b)`);
+    // Titles are capped like html_render's own, without splitting a character.
+    expect(
+      assistantCitationHtmlRenderTitle(
+        withAssistantCitationHtmlRender(citation, `a${"😀".repeat(150)}`),
+      ),
+    ).toBe(`a${"😀".repeat(99)}`);
+    expect(assistantCitationUserComment(rendered)).toBeUndefined();
+    expect(assistantCitationLabel(rendered)).toBe(assistantCitationLabel(citation));
+
+    const commented = withAssistantCitationComment(rendered, "  Why is this low?\n\nNo, really.  ");
+    expect(assistantCitationUserComment(commented)).toBe("Why is this low?\n\nNo, really.");
+    expect(assistantCitationHtmlRenderTitle(commented)).toBe(
+      assistantCitationHtmlRenderTitle(rendered),
+    );
+    expect(withAssistantCitationComment(commented, "")).toStrictEqual(rendered);
+    expect(withAssistantCitationComment(commented, commented.comment!)).toStrictEqual(commented);
+    expect(assistantCitationsToPlainText(serializeAssistantCitation(commented))).toBe(
+      `${citation.text}\nComment: Why is this low?\n\nNo, really.`,
+    );
+    expect(parseAssistantCitationHref(formatAssistantCitationHref(commented))).toStrictEqual(
+      commented,
+    );
+
+    const maxComment = assistantCitationMaxCommentLength(rendered);
+    const maximal = withAssistantCitationComment(
+      { ...rendered, text: "😀".repeat(ASSISTANT_CITATION_MAX_TEXT_LENGTH / 2) },
+      "😀".repeat(Math.floor(maxComment / 2)) + "x".repeat(maxComment % 2),
+    );
+    expect(maximal.comment).toHaveLength(ASSISTANT_CITATION_MAX_COMMENT_LENGTH);
+    const [found] = collectAssistantCitations(`See ${serializeAssistantCitation(maximal)}`);
+    expect(found?.citation).toStrictEqual(maximal);
+    const overLimit = withAssistantCitationComment(
+      rendered,
+      "x".repeat(assistantCitationMaxCommentLength(rendered) + 1),
+    );
+    expect(parseAssistantCitationHref(formatAssistantCitationHref(overLimit))).toBeNull();
+
+    expect(
+      readProviderContext(
+        expandAssistantCitationsForProvider(serializeAssistantCitation(commented)),
+      ),
+    ).toStrictEqual([{ id: "assistant-quote-1", citation: commented }]);
+    expect(commented.comment).toMatch(
+      /^Quoted from the HTML page ".*" that the assistant published with html_render\.\n\nWhy/,
     );
   });
 });

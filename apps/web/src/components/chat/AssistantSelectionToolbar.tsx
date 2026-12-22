@@ -6,20 +6,128 @@ import {
 } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { MessagesSquareIcon, QuoteIcon, Volume2Icon } from "lucide-react";
-import { use, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { use, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import {
   captureAssistantTextSelection,
   type AssistantCitationSourceAnchor,
+  type AssistantCitationTextAnchor,
 } from "~/lib/assistantTextSelection";
+import { useHtmlRenderSelectionActive } from "~/lib/htmlRenderSelection";
 import {
   isSelectionRectVisible,
   observeSelectionActions,
   resolveSelectionToolbarMaxWidth,
   resolveSelectionToolbarPosition,
 } from "~/lib/selectionActions";
+import { cn } from "~/lib/utils";
 import { Button } from "../ui/button";
 import { BackgroundThreadContext } from "./backgroundThread";
+
+export type SelectionToolbarPlacement = Pick<
+  Parameters<typeof resolveSelectionToolbarPosition>[0],
+  "bounds" | "selection" | "anchorLeft"
+>;
+
+/**
+ * The selection actions, placed beside the selection. Without a container they are fixed to
+ * the window; inside one (a modal that treats presses outside it as dismissals) they are
+ * positioned relative to it.
+ */
+export function SelectionToolbarActions({
+  toolbarRef,
+  placement,
+  tooLong,
+  onCite,
+  onAskInSideChat,
+  onRead,
+  onDismiss,
+  container,
+}: {
+  toolbarRef: RefObject<HTMLDivElement | null>;
+  placement: SelectionToolbarPlacement;
+  tooLong: boolean;
+  onCite?: (() => void) | undefined;
+  onAskInSideChat?: (() => void) | undefined;
+  onRead?: (() => void) | undefined;
+  /** Escape on the toolbar. */
+  onDismiss: () => void;
+  container?: HTMLElement | null | undefined;
+}) {
+  const gt = useGT();
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- measures the toolbar DOM node and places it beside the selection before paint; its size follows the actions shown
+  useLayoutEffect(() => {
+    const toolbar = toolbarRef.current;
+    if (!toolbar) return;
+    const viewport = { width: window.innerWidth, height: window.innerHeight };
+    // Set before measuring: a narrow timeline wraps the actions, which changes the height, and
+    // an earlier position near the right edge would wrap them sooner.
+    toolbar.style.left = "0px";
+    toolbar.style.maxWidth = `${resolveSelectionToolbarMaxWidth({ bounds: placement.bounds, viewport })}px`;
+    const position = resolveSelectionToolbarPosition({
+      ...placement,
+      size: { width: toolbar.offsetWidth, height: toolbar.offsetHeight },
+      viewport,
+    });
+    const origin = container?.getBoundingClientRect();
+    toolbar.style.left = `${position.x - (origin?.left ?? 0)}px`;
+    toolbar.style.top = `${position.y - (origin?.top ?? 0)}px`;
+  });
+  return createPortal(
+    <div
+      ref={toolbarRef}
+      role="toolbar"
+      aria-label={gt`Selection actions`}
+      className={cn(
+        "z-50 flex flex-wrap gap-0.5 rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-lg",
+        container ? "absolute" : "fixed",
+      )}
+      onPointerDown={(event) => event.preventDefault()}
+      onKeyDown={(event) => {
+        event.stopPropagation();
+        if (event.key === "Escape" && !event.nativeEvent.isComposing) {
+          event.preventDefault();
+          onDismiss();
+        }
+      }}
+    >
+      {onCite ? (
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          disabled={tooLong}
+          aria-label={tooLong ? gt`Selection is too long to cite` : gt`Cite selection in composer`}
+          onClick={onCite}
+        >
+          <QuoteIcon aria-hidden="true" />
+          {tooLong
+            ? gt`Shorten selection`
+            : gt({ context: "verb, button that quotes the selected text" })`Cite`}
+        </Button>
+      ) : null}
+      {onAskInSideChat ? (
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          disabled={tooLong}
+          onClick={onAskInSideChat}
+        >
+          <MessagesSquareIcon aria-hidden="true" />
+          {gt`Ask in side chat`}
+        </Button>
+      ) : null}
+      {onRead ? (
+        <Button type="button" size="sm" variant="ghost" onClick={onRead}>
+          <Volume2Icon aria-hidden="true" />
+          {gt`Read from here`}
+        </Button>
+      ) : null}
+    </div>,
+    container ?? document.body,
+  );
+}
 
 export function AssistantSelectionToolbar({
   viewport,
@@ -41,34 +149,13 @@ export function AssistantSelectionToolbar({
 }) {
   const [selection, setSelection] = useState<{
     citation: AssistantCitation;
-    placement: Pick<
-      Parameters<typeof resolveSelectionToolbarPosition>[0],
-      "bounds" | "selection" | "anchorLeft"
-    >;
-    sourceAnchor: AssistantCitationSourceAnchor;
+    placement: SelectionToolbarPlacement;
+    sourceAnchor: AssistantCitationTextAnchor;
   } | null>(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
   const actionsRef = useRef<ReturnType<typeof observeSelectionActions> | null>(null);
   const backgroundThread = use(BackgroundThreadContext);
-  const gt = useGT();
-
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- measures the toolbar DOM node and places it beside the selection before paint; its size follows the actions shown
-  useLayoutEffect(() => {
-    const toolbar = toolbarRef.current;
-    if (!toolbar || !selection) return;
-    const viewport = { width: window.innerWidth, height: window.innerHeight };
-    // Set before measuring: a narrow timeline wraps the actions, which changes the height, and
-    // an earlier position near the right edge would wrap them sooner.
-    toolbar.style.left = "0px";
-    toolbar.style.maxWidth = `${resolveSelectionToolbarMaxWidth({ bounds: selection.placement.bounds, viewport })}px`;
-    const position = resolveSelectionToolbarPosition({
-      ...selection.placement,
-      size: { width: toolbar.offsetWidth, height: toolbar.offsetHeight },
-      viewport,
-    });
-    toolbar.style.left = `${position.x}px`;
-    toolbar.style.top = `${position.y}px`;
-  });
+  const htmlRenderSelectionActive = useHtmlRenderSelectionActive();
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to document selectionchange and keydown to track text selections in the viewport
   useEffect(() => {
@@ -216,50 +303,16 @@ export function AssistantSelectionToolbar({
     window.getSelection()?.removeAllRanges();
     dismiss();
   };
-  if (!onCite && !onAskInSideChat && !readable) return null;
-  return createPortal(
-    <div
-      ref={toolbarRef}
-      role="toolbar"
-      aria-label={gt`Selection actions`}
-      className="fixed z-50 flex flex-wrap gap-0.5 rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-lg"
-      onPointerDown={(event) => event.preventDefault()}
-      onKeyDown={(event) => {
-        event.stopPropagation();
-        if (event.key === "Escape" && !event.nativeEvent.isComposing) {
-          event.preventDefault();
-          dismiss();
-        }
-      }}
-    >
-      {onCite ? (
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          disabled={tooLong}
-          aria-label={tooLong ? gt`Selection is too long to cite` : gt`Cite selection in composer`}
-          onClick={cite}
-        >
-          <QuoteIcon aria-hidden="true" />
-          {tooLong
-            ? gt`Shorten selection`
-            : gt({ context: "verb, button that quotes the selected text" })`Cite`}
-        </Button>
-      ) : null}
-      {onAskInSideChat ? (
-        <Button type="button" size="sm" variant="ghost" disabled={tooLong} onClick={askInSideChat}>
-          <MessagesSquareIcon aria-hidden="true" />
-          {gt`Ask in side chat`}
-        </Button>
-      ) : null}
-      {readable ? (
-        <Button type="button" size="sm" variant="ghost" onClick={read}>
-          <Volume2Icon aria-hidden="true" />
-          {gt`Read from here`}
-        </Button>
-      ) : null}
-    </div>,
-    document.body,
+  if ((!onCite && !onAskInSideChat && !readable) || htmlRenderSelectionActive) return null;
+  return (
+    <SelectionToolbarActions
+      toolbarRef={toolbarRef}
+      placement={selection.placement}
+      tooLong={tooLong}
+      onCite={onCite ? cite : undefined}
+      onAskInSideChat={onAskInSideChat ? askInSideChat : undefined}
+      onRead={readable ? read : undefined}
+      onDismiss={dismiss}
+    />
   );
 }

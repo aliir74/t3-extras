@@ -8,6 +8,8 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import {
+  assistantCitationMaxCommentLength,
+  assistantCitationUserComment,
   createAssistantTextSelector,
   withAssistantCitationComment,
 } from "@t3tools/shared/assistantCitations";
@@ -210,8 +212,10 @@ function AssistantCitationSheetContent(props: {
   const theme = useTheme();
   const m = useMessages();
   const { citation } = props;
-  const [comment, setComment] = useState(citation.comment ?? "");
-  const commentChanged = comment.trim() !== (citation.comment ?? "");
+  const savedComment = assistantCitationUserComment(citation);
+  const maxCommentLength = assistantCitationMaxCommentLength(citation);
+  const [comment, setComment] = useState(savedComment ?? "");
+  const commentChanged = comment.trim() !== (savedComment ?? "");
   const commentTooLong = commentChanged && props.canChangeComment?.(comment) === false;
 
   const saveAndClose = () => {
@@ -259,9 +263,7 @@ function AssistantCitationSheetContent(props: {
               multiline
               defaultValue={comment}
               placeholder={m(msg("Add an optional comment…"))}
-              onTextChanged={(change) =>
-                setComment(change.text.slice(0, ASSISTANT_CITATION_MAX_COMMENT_LENGTH))
-              }
+              onTextChanged={(change) => setComment(change.text.slice(0, maxCommentLength))}
               layout={{ minHeight: 84, height: undefined }}
             />
             {commentTooLong ? (
@@ -284,11 +286,11 @@ function AssistantCitationSheetContent(props: {
             ) : null}
           </View>
         </GroupedSection>
-      ) : citation.comment ? (
+      ) : savedComment ? (
         <GroupedSection title={m(msg({ context: "noun" })`Comment`)}>
           <View layout={{ padding: 16 }}>
             <Text fontSize={15} lineHeight={22} color={theme.foreground}>
-              {citation.comment}
+              {savedComment}
             </Text>
           </View>
         </GroupedSection>

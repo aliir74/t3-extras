@@ -10,12 +10,13 @@ import { MessageId, type TurnItemId } from "@t3tools/contracts";
 import { canForkProjectedAssistantItem } from "@t3tools/client-runtime/state/thread-workflows";
 import { agentWorkingDirectories } from "@t3tools/client-runtime/workspace-basename-lookup";
 import { T, useGT, useMessages } from "gt-react";
-import { use, useState } from "react";
+import { use, useRef, useState } from "react";
 import { type ChatMessage } from "../../types";
 import ChatMarkdown from "../ChatMarkdown";
 import { GitForkIcon, ReplyIcon } from "lucide-react";
 import { captureAssistantMessageOpening } from "~/lib/assistantTextSelection";
 import { responseContextRecord } from "~/lib/composerContextRecords";
+import type { HtmlRenderBridge } from "~/lib/htmlRenderSelection";
 import { Button } from "../ui/button";
 import { ProposedPlanCard } from "./ProposedPlanCard";
 import { HtmlRenderFrame } from "./HtmlRenderFrame";
@@ -385,21 +386,46 @@ export function HtmlRenderTimelineRow({
   row: Extract<TimelineRow, { kind: "html-render" }>;
 }) {
   const ctx = use(TimelineRowCtx);
-  const { onAppFullscreenChange } = ctx;
+  const bridgeRef = useRef<HtmlRenderBridge | null>(null);
+  const { onAppFullscreenChange, threadRef, onCiteAssistantText } = ctx;
   const onFullscreenChange = (fullscreen: boolean) => onAppFullscreenChange(row.id, fullscreen);
 
   if (ctx.renderHtmlRender) {
     return <div className="min-w-0 px-1">{ctx.renderHtmlRender(row)}</div>;
   }
+  // Quotes from the page name its html_render item, as sent messages name theirs.
+  const messageId = MessageId.make(row.id);
   return (
     <div className="html-preview-lane min-w-0 px-1">
-      <HtmlRenderFrame
-        key={row.htmlRender.attachmentId}
-        environmentId={ctx.activeThreadEnvironmentId}
-        htmlRender={row.htmlRender}
-        threadRef={ctx.threadRef ?? undefined}
-        onFullscreenChange={onFullscreenChange}
-      />
+      <AssistantCitationSource
+        messageId={messageId}
+        {...(threadRef ? { threadRef } : {})}
+        itemKey={row.id}
+        request={ctx.citationRequest}
+        listRef={ctx.listRef}
+        revealInFrame={(selector) =>
+          bridgeRef.current?.highlight(selector) ??
+          Promise.resolve({ found: false, unavailable: true } as const)
+        }
+      >
+        <HtmlRenderFrame
+          key={row.htmlRender.attachmentId}
+          environmentId={ctx.activeThreadEnvironmentId}
+          htmlRender={row.htmlRender}
+          threadRef={threadRef ?? undefined}
+          onFullscreenChange={onFullscreenChange}
+          bridgeRef={bridgeRef}
+          cite={
+            threadRef && onCiteAssistantText
+              ? {
+                  citationSource: { threadRef, messageId, title: row.htmlRender.title },
+                  onCite: onCiteAssistantText,
+                  onAskInSideChat: ctx.onAskAssistantTextInSideChat,
+                }
+              : undefined
+          }
+        />
+      </AssistantCitationSource>
     </div>
   );
 }

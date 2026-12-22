@@ -1,11 +1,13 @@
 import type { LegendListRef } from "@legendapp/list/react";
 import type { AssistantCitation, MessageId, ScopedThreadRef } from "@t3tools/contracts";
 import { msg } from "gt-react";
-import { useEffect, useRef, type ReactNode, type RefObject } from "react";
+import { useEffect, useEffectEvent, useRef, type ReactNode, type RefObject } from "react";
 import {
   resolveAssistantCitationRange,
+  type AssistantCitationHtmlRenderAnchor,
   type AssistantCitationSourceAnchor,
 } from "~/lib/assistantTextSelection";
+import { frameRectToHost, type HtmlRenderBridge } from "~/lib/htmlRenderSelection";
 import { m } from "~/i18n/messages";
 import { toastManager } from "../ui/toast";
 import { observeResize } from "~/lib/observeResize";
@@ -30,6 +32,9 @@ export function observeAssistantCitationCommentSource({
   citation: AssistantCitation;
   onUnavailable: () => void;
 }): () => void {
+  if (anchor.kind === "html-render") {
+    return observeHtmlRenderCommentSource({ anchor, citation, onUnavailable });
+  }
   const { source, range, viewport } = anchor;
   const registry = typeof CSS !== "undefined" ? CSS.highlights : undefined;
   let highlight: Highlight | null = null;
@@ -91,6 +96,38 @@ export function observeAssistantCitationCommentSource({
   return dispose;
 }
 
+/** The page paints the quote itself; the editor only needs its frame to stay in the timeline. */
+function observeHtmlRenderCommentSource({
+  anchor,
+  citation,
+  onUnavailable,
+}: {
+  anchor: AssistantCitationHtmlRenderAnchor;
+  citation: AssistantCitation;
+  onUnavailable: () => void;
+}): () => void {
+  const { source, viewport } = anchor;
+  let stopped = false;
+  const observer = new MutationObserver(() => {
+    if (stopped || (source.isConnected && viewport.contains(source))) return;
+    dispose();
+    onUnavailable();
+  });
+  const dispose = () => {
+    stopped = true;
+    observer.disconnect();
+  };
+  if (!source.isConnected || !viewport.contains(source)) {
+    dispose();
+    onUnavailable();
+    return dispose;
+  }
+  // A quote the page no longer has just goes unpainted; the saved citation is unchanged.
+  void anchor.bridge.highlight(citation);
+  observer.observe(viewport, { childList: true, subtree: true });
+  return dispose;
+}
+
 export interface AssistantCitationRequest {
   citation: AssistantCitation;
   key: string;
@@ -107,16 +144,21 @@ export interface AssistantCitationTarget extends AssistantCitationRequest {
   onComplete: () => void;
 }
 
+type RevealInFrame = HtmlRenderBridge["highlight"];
+
 function observeAssistantCitationSource({
   root,
   itemKey,
   request,
   list,
+  revealInFrame,
 }: {
   root: HTMLElement;
   itemKey: string;
   request: AssistantCitationTarget;
   list: LegendListRef;
+  /** For an HTML render, whose page finds and paints the quote in its own document. */
+  revealInFrame?: RevealInFrame | undefined;
 }) {
   const activation = request.activationRef.current;
   if (activation.dismissed) return;
@@ -131,6 +173,7 @@ function observeAssistantCitationSource({
   let stopped = false;
   let pulseAnimation: Animation | null = null;
   let canReplaceSelection = !activation.scrolled;
+  let revealing = false;
   const ownsSelection = (selection: Selection | null) =>
     selected !== null &&
     selection?.rangeCount === 1 &&
@@ -171,7 +214,7 @@ function observeAssistantCitationSource({
     const state = list.getState();
     const index = state.indexByKey(itemKey);
     if (index === undefined || !(state.sizeAtIndex(index) > 0)) return;
-    const range = resolveAssistantCitationRange(root, request.citation);
+    const range = revealInFrame ? null : resolveAssistantCitationRange(root, request.citation);
     const rect = (range ?? root).getBoundingClientRect();
     if (rect.height <= 0 || scrollNode.clientHeight <= 0) {
       clear();
@@ -220,13 +263,17 @@ function observeAssistantCitationSource({
       ) {
         root.focus({ preventScroll: true });
       }
-      if (!range) {
+      if (!range && !revealInFrame) {
         toastManager.add({
           type: "warning",
           title: m(msg("The quoted text has changed")),
           description: m(msg("Showing the source response. The saved quote is unchanged.")),
         });
       }
+    }
+    if (revealInFrame) {
+      revealFrame(revealInFrame);
+      return;
     }
     if (!range) {
       finishHighlight();
@@ -285,6 +332,44 @@ function observeAssistantCitationSource({
       pulseAnimation.currentTime = Math.max(0, performance.now() - pulse.startedAt);
       void pulseAnimation.finished.then(finishHighlight, () => {});
     }
+  };
+  // The frame is as tall as its page, so the timeline is what scrolls to the quote.
+  const revealFrame = (reveal: RevealInFrame) => {
+    if (revealing) return;
+    revealing = true;
+    void reveal(request.citation).then((result) => {
+      if (stopped || activation.dismissed) return;
+      const frameElement = root.querySelector("iframe[data-html-render-frame]");
+      // A page without the bridge cannot say whether its text changed; the frame is in view.
+      if (result.unavailable) {
+        finishHighlight();
+        return;
+      }
+      if (!result.found || !result.rect || !frameElement) {
+        toastManager.add({
+          type: "warning",
+          title: m(msg("The quoted text has changed")),
+          description: m(msg("Showing the page. The saved quote is unchanged.")),
+        });
+        finishHighlight();
+        return;
+      }
+      const state = list.getState();
+      const scrollRect = scrollNode.getBoundingClientRect();
+      // The page reports the rect, so it stays inside the frame like every other page rect.
+      const { top } = frameRectToHost(result.rect, frameElement.getBoundingClientRect(), 1);
+      const offset = Math.max(
+        0,
+        Math.min(
+          scrollNode.scrollHeight - scrollNode.clientHeight,
+          state.scroll + top - scrollRect.top - Math.min(120, scrollNode.clientHeight / 3),
+        ),
+      );
+      if (Math.abs(offset - state.scroll) > 1) {
+        void list.scrollToOffset({ offset, animated: !reducedMotion }).catch(() => {});
+      }
+      finishHighlight();
+    });
   };
   const schedule = () => {
     if (frame !== null) cancelAnimationFrame(frame);
@@ -354,6 +439,7 @@ export function AssistantCitationSource({
   itemKey,
   request,
   listRef,
+  revealInFrame,
   children,
 }: {
   messageId: MessageId;
@@ -361,16 +447,30 @@ export function AssistantCitationSource({
   itemKey: string;
   request: AssistantCitationTarget | null;
   listRef: RefObject<LegendListRef | null>;
+  /** Set for an HTML render: the page finds and paints the quote. */
+  revealInFrame?: RevealInFrame | undefined;
   children: ReactNode;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
+  const reveal = useEffectEvent((selector: Parameters<RevealInFrame>[0]) =>
+    revealInFrame
+      ? revealInFrame(selector)
+      : Promise.resolve({ found: false, unavailable: true } as const),
+  );
+  const revealsInFrame = revealInFrame !== undefined;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- observes this message's DOM for a citation reveal request and scrolls the LegendList to it
   useEffect(() => {
     const root = rootRef.current;
     const list = listRef.current;
     if (!root || !list || !request || request.citation.messageId !== messageId) return;
-    return observeAssistantCitationSource({ root, itemKey, request, list });
-  }, [itemKey, listRef, messageId, request]);
+    return observeAssistantCitationSource({
+      root,
+      itemKey,
+      request,
+      list,
+      revealInFrame: revealsInFrame ? reveal : undefined,
+    });
+  }, [itemKey, listRef, messageId, request, revealsInFrame]);
 
   return (
     <div

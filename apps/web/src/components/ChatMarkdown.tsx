@@ -224,6 +224,8 @@ import { matchInlineSkills } from "@t3tools/shared/inlineSkills";
 import { collectComposerModelMentions } from "@t3tools/client-runtime/composer-model-mentions";
 import { splitMarkdownBlocks } from "./chat/markdownStreamBlocks";
 import { MarkdownMermaidCodeBlock } from "./chat/MarkdownMermaidCodeBlock";
+import { isBeforeAfter } from "../extras/compare.logic";
+import { SlideToCompare } from "../extras/SlideToCompare";
 import { MarkdownTable } from "./chat/MarkdownTable";
 import { MarkdownDetails } from "./chat/MarkdownDetails";
 import {
@@ -1263,13 +1265,14 @@ const CHAT_MARKDOWN_COMPONENTS = {
     }
     return <div {...props}>{children}</div>;
   },
-  p: function MarkdownParagraph({ node: _node, children, ...props }) {
+  p: function MarkdownParagraph({ node, children, ...props }) {
     const { skills, threadRef, environmentId } = use(ChatMarkdownRendererContext);
-    return (
+    const paragraph = (
       <p {...props}>
         {renderSkillInlineMarkdownChildren(children, skills, threadRef, environmentId)}
       </p>
     );
+    return isBeforeAfter(node) ? <SlideToCompare>{paragraph}</SlideToCompare> : paragraph;
   },
   blockquote: function MarkdownBlockquote({ node: _node, children, ...props }) {
     const m = useMessages();
@@ -1938,8 +1941,9 @@ const CHAT_MARKDOWN_COMPONENTS = {
     }
     return <ChatMarkdownImageFallback alt={altText} copyMarkdown={copyMarkdown} kind={kind} />;
   },
-  table: function MarkdownTableRenderer({ node: _node, ...props }) {
-    return <MarkdownTable {...props} />;
+  table: function MarkdownTableRenderer({ node, ...props }) {
+    const table = <MarkdownTable {...props} />;
+    return isBeforeAfter(node) ? <SlideToCompare>{table}</SlideToCompare> : table;
   },
   details: function MarkdownDetailsRenderer({ node: _node, children, open: detailsOpen, dir }) {
     return (
@@ -2201,6 +2205,7 @@ function markdownIslandOptions(state: ChatMarkdownComponentState): MarkdownIslan
           );
         }
         case "p":
+          return hastTextHasChip(node, skills) || isBeforeAfter(node);
         case "li":
           return hastTextHasChip(node, skills);
         default:

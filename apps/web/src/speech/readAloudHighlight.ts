@@ -91,6 +91,13 @@ export function setReadAloudRevealer(next: (id: string) => boolean) {
   };
 }
 
+/** Scrolls the timeline that holds `id`, a `threadKey:messageId`, to that message. */
+export function revealTimelineMessage(id: string) {
+  for (const reveal of revealers) {
+    if (reveal(id)) return;
+  }
+}
+
 /** Brings the word being read back into view and lets the thread follow it again. */
 export function returnToReadAloud() {
   if (!readingId) return;

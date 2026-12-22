@@ -1,0 +1,105 @@
+/* Every rule needs its feature's flag on <html>, so a switch that is off leaves no trace. */
+
+/* Evening mode. The app theme sets these inline on <html>, so they need !important. */
+:root[data-x-warm] {
+  --app-theme-canvas: #fbf3e2 !important;
+  --app-theme-chrome: #fbf3e2 !important;
+  --app-theme-toolbar: #fbf3e2 !important;
+  --app-theme-sidebar: #f5ead3 !important;
+  --app-theme-sidebar-control-surface: #fcf6e8 !important;
+  --app-theme-sidebar-row-hover: #eee0c3 !important;
+  --app-theme-sidebar-row-active: #ead9b7 !important;
+  --app-theme-sidebar-row-selected: #ead9b7 !important;
+  --app-theme-surface: #fdf7ea !important;
+  --app-theme-surface-raised: #fdf7ea !important;
+  --app-theme-surface-overlay: #fdf7ea !important;
+  --app-theme-muted: #f3e7cd !important;
+  --app-theme-secondary: #f3e7cd !important;
+  --app-theme-code-background: #f5ead3 !important;
+  --app-theme-message-surface: #f0dfbd !important;
+  --app-theme-border: #e3d2ae !important;
+  --app-theme-text: #3a2e1c !important;
+  --app-theme-message-foreground: #3a2e1c !important;
+  --app-theme-accent: #a4550f !important;
+}
+:root[data-x-warm="2"] {
+  --app-theme-canvas: #f5e6c8 !important;
+  --app-theme-chrome: #f5e6c8 !important;
+  --app-theme-toolbar: #f5e6c8 !important;
+  --app-theme-sidebar: #eedcb8 !important;
+  --app-theme-surface: #f8ecd3 !important;
+  --app-theme-surface-raised: #f8ecd3 !important;
+  --app-theme-surface-overlay: #f8ecd3 !important;
+}
+:root.dark[data-x-warm] {
+  --app-theme-canvas: #1d1710 !important;
+  --app-theme-chrome: #1d1710 !important;
+  --app-theme-toolbar: #1d1710 !important;
+  --app-theme-sidebar: #19130c !important;
+  --app-theme-sidebar-control-surface: #261e14 !important;
+  --app-theme-sidebar-row-hover: #2a2116 !important;
+  --app-theme-sidebar-row-active: #33281a !important;
+  --app-theme-sidebar-row-selected: #33281a !important;
+  --app-theme-surface: #241c13 !important;
+  --app-theme-surface-raised: #241c13 !important;
+  --app-theme-surface-overlay: #241c13 !important;
+  --app-theme-muted: #2a2116 !important;
+  --app-theme-secondary: #2a2116 !important;
+  --app-theme-code-background: #19130c !important;
+  --app-theme-message-surface: #3a2c1a !important;
+  --app-theme-border: #403220 !important;
+  --app-theme-text: #eadcc3 !important;
+  --app-theme-message-foreground: #eadcc3 !important;
+  --app-theme-accent: #e09a4e !important;
+}
+:root.dark[data-x-warm="2"] {
+  --app-theme-canvas: #17110a !important;
+  --app-theme-chrome: #17110a !important;
+  --app-theme-toolbar: #17110a !important;
+  --app-theme-text: #d9c6a5 !important;
+}
+
+/* Quiet margins. */
+:root[data-x-quiet] :is([data-slot="sidebar-inner"], [data-thread-details-panel="inline"]) {
+  transition: opacity 0.35s;
+}
+:root[data-x-quiet][data-x-writing]
+  :is([data-slot="sidebar-inner"], [data-thread-details-panel="inline"]):not(
+    :hover,
+    :focus-within
+  ) {
+  opacity: 0.3;
+}
+
+/* One call at a time. Red and orange boxes always stay sharp. */
+:root[data-x-onecall] .chat-markdown [data-markdown-alert] {
+  --x-rest: 0.35;
+}
+:root[data-x-onecall]
+  .chat-markdown:has(> [data-markdown-alert="important"], > [data-markdown-alert="warning"]):not(
+    :hover,
+    :focus-within
+  )
+  > :is([data-markdown-alert="note"], [data-markdown-alert="tip"]),
+:root[data-x-onecall]
+  .chat-markdown:has(> [data-markdown-alert="warning"]):not(:hover, :focus-within)
+  > [data-markdown-alert="important"],
+:root[data-x-onecall]
+  .chat-markdown:not(:hover, :focus-within)
+  > [data-markdown-alert="important"]
+  > :is(ol, ul)
+  > li:not(:first-child) {
+  opacity: var(--x-rest);
+}
+:root[data-x-onecall] .chat-markdown > [data-markdown-alert],
+:root[data-x-onecall] .chat-markdown > [data-markdown-alert] li {
+  transition: opacity 0.2s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-x-quiet] :is([data-slot="sidebar-inner"], [data-thread-details-panel="inline"]),
+  :root[data-x-onecall] .chat-markdown > [data-markdown-alert],
+  :root[data-x-onecall] .chat-markdown > [data-markdown-alert] li {
+    transition: none;
+  }
+}

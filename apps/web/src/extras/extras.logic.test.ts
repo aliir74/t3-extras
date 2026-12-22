@@ -1,0 +1,128 @@
+import { describe, expect, it } from "vite-plus/test";
+
+import { eveningPhase, extrasDay, namesWork, threadKind } from "./evening.logic";
+import { layoutCloth, weave, type Cloth } from "./kilim.logic";
+import { spineLabel, spineNodes } from "./spine.logic";
+import { ANCHOR_DWELL_MS, cut, IDLE_TETHER, look, MOVED_ON_MS, visit } from "./tether.logic";
+
+const auto = { fadeHour: 16, today: { day: "", mode: "auto" as const } };
+// Tuesday.
+const at = (hour: number, minute = 0, day = 22) => new Date(2026, 11, day, hour, minute);
+
+describe("evening", () => {
+  it("fades work at the chosen hour and warms at 9 pm and 11:30 pm", () => {
+    expect(eveningPhase(at(15, 59), auto)).toEqual({ rest: false, warm: 0 });
+    expect(eveningPhase(at(16), auto)).toEqual({ rest: true, warm: 0 });
+    expect(eveningPhase(at(21), auto)).toEqual({ rest: true, warm: 1 });
+    expect(eveningPhase(at(23, 30), auto)).toEqual({ rest: true, warm: 2 });
+    expect(eveningPhase(at(6, 59), auto)).toEqual({ rest: true, warm: 2 });
+    expect(eveningPhase(at(7), auto)).toEqual({ rest: false, warm: 0 });
+  });
+
+  it("rests work all day on a weekend and on a day marked off", () => {
+    expect(eveningPhase(at(11, 0, 26), auto).rest).toBe(true);
+    const off = { ...auto, today: { day: extrasDay(at(11)), mode: "off" as const } };
+    expect(eveningPhase(at(11), off).rest).toBe(true);
+    expect(eveningPhase(at(11, 0, 23), off).rest).toBe(false);
+  });
+
+  it("holds a late night back past midnight, until the morning", () => {
+    const late = { ...auto, today: { day: extrasDay(at(22)), mode: "late" as const } };
+    expect(eveningPhase(at(1, 0, 23), late)).toEqual({ rest: false, warm: 0 });
+    expect(eveningPhase(at(21, 0, 23), late).warm).toBe(1);
+  });
+
+  it("tells the three worlds apart", () => {
+    const project = { workspaceRoot: "/Users/a/x", repositoryKey: null, machine: "Laptop" };
+    expect(threadKind({ ...project, repositoryKey: "github.com/work-inc/backend" })).toBe("work");
+    expect(threadKind({ ...project, repositoryKey: "gitlab.com/work-production/x" })).toBe("work");
+    expect(threadKind({ ...project, machine: "Office" })).toBe("work");
+    expect(threadKind({ ...project, repositoryKey: "github.com/personal/example" })).toBe("own");
+    expect(threadKind(project)).toBe("personal");
+  });
+
+  it("knows work done in the vault by its pull request or its name", () => {
+    const work = (title: string, ...pullRequestRepositories: string[]) =>
+      namesWork({ title, pullRequestRepositories });
+    expect(work("Fix the card", "work-inc/work-platform")).toBe(true);
+    expect(work("Review TASK-123")).toBe(true);
+    expect(work("Fix the card", "personal/example")).toBe(false);
+    expect(work("Discuss dinner")).toBe(false);
+  });
+});
+
+describe("kilim", () => {
+  const weft = (date: Date) => ({ at: date.getTime(), kind: "work" as const, merged: false });
+
+  it("keeps a woven thread the list dropped, unpicks a reopened one and clears last week", () => {
+    const cloth: Cloth = {
+      dropped: weft(at(9)),
+      reopened: weft(at(10)),
+      old: weft(at(9, 0, 18)),
+    };
+    const next = weave(cloth, [{ key: "reopened", weft: null }], at(12));
+    expect(Object.keys(next)).toEqual(["dropped"]);
+    expect(weave(next, [], at(12))).toBe(next);
+  });
+
+  it("puts today on top and stays small on a busy day", () => {
+    const cloth: Record<string, ReturnType<typeof weft>> = { monday: weft(at(9, 0, 21)) };
+    for (let index = 0; index < 60; index += 1) cloth[`t${index}`] = weft(at(9, index));
+    const { rows, height } = layoutCloth(cloth, at(12));
+    expect(rows[0]!.key).toBe("t59");
+    expect(rows.at(-1)!.key).toBe("monday");
+    expect(height).toBeLessThan(75);
+  });
+});
+
+describe("tether", () => {
+  const settled = visit(look(IDLE_TETHER, true, 0), "a", 0);
+
+  it("ties to the thread you were really in, counts hops, and lets go when you are home", () => {
+    let tether = visit(settled, "b", ANCHOR_DWELL_MS);
+    expect(tether).toMatchObject({ anchor: "a", hops: 1, leftAt: ANCHOR_DWELL_MS });
+    tether = visit(tether, "c", ANCHOR_DWELL_MS + 1_000);
+    expect(tether).toMatchObject({ anchor: "a", hops: 2 });
+    expect(visit(tether, "a", ANCHOR_DWELL_MS + 2_000)).toMatchObject({ anchor: "a", hops: 0 });
+    expect(cut(tether).anchor).toBeNull();
+  });
+
+  it("ignores a glance, time spent in another app, and pages that are not threads", () => {
+    expect(visit(settled, "b", 5_000).anchor).toBeNull();
+    const away = look(settled, false, 5_000);
+    expect(visit(away, "b", ANCHOR_DWELL_MS * 5).anchor).toBeNull();
+    expect(visit(settled, null, 5_000)).toBe(settled);
+  });
+
+  it("moves with you when you settle into another thread", () => {
+    const drifted = visit(settled, "b", ANCHOR_DWELL_MS);
+    expect(visit(drifted, "c", ANCHOR_DWELL_MS + MOVED_ON_MS)).toMatchObject({
+      anchor: "b",
+      hops: 1,
+    });
+  });
+});
+
+describe("spine", () => {
+  const message = (id: string, text: string, minutes: number) => ({
+    id,
+    text,
+    at: minutes * 60_000,
+  });
+
+  it("keeps the ends and drops messages that say nothing", () => {
+    const nodes = spineNodes([
+      message("first", "Add an export button", 0),
+      message("yes", "yes", 1),
+      message("turn", "Use the library instead of the hand written parser", 2),
+      message("last", "ship", 3),
+    ]);
+    expect(nodes.map((node) => node.id)).toEqual(["first", "turn", "last"]);
+    expect(spineNodes([message("one", "Short thread here now", 0)])).toEqual([]);
+  });
+
+  it("labels with the first sentence", () => {
+    expect(spineLabel("Add the export button. Then test it.")).toBe("Add the export button.");
+    expect(spineLabel("word ".repeat(40)).length).toBeLessThanOrEqual(72);
+  });
+});

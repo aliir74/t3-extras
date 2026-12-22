@@ -1,10 +1,16 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  HTML_RENDER_ESCAPE_SCRIPT,
+  HTML_RENDER_SELECTION_SCRIPT,
+  htmlRenderBridgedPage,
+  htmlRenderNeedsOwnUrl,
   htmlRenderFrameHeight,
   injectHtmlRenderBootstrap,
+  readHtmlRenderHighlightResult,
   readHtmlRenderImageRequest,
   readHtmlRenderLinkRequest,
+  readHtmlRenderSelection,
 } from "./htmlRender.ts";
 import { htmlRenderFromToolItem } from "./toolOutput.ts";
 
@@ -121,6 +127,70 @@ describe("readHtmlRenderImageRequest", () => {
   });
 });
 
+describe("readHtmlRenderSelection", () => {
+  const rect = { left: 10, top: 20, right: 110, bottom: 40 };
+  const selection = {
+    text: "quoted text",
+    start: 4,
+    end: 15,
+    prefix: "The ",
+    suffix: " here",
+    rects: [rect],
+    anchorLeft: 8,
+  };
+  const report = (value: unknown, method = "t3/notifications/selection-changed") => ({
+    jsonrpc: "2.0",
+    method,
+    params: { selection: value },
+  });
+
+  it("accepts a page selection and a cleared one, and drops forged reports", () => {
+    expect(readHtmlRenderSelection(report(selection))).toEqual(selection);
+    expect(readHtmlRenderSelection(report(null))).toBeNull();
+    for (const forged of [
+      { ...selection, rects: Array.from({ length: 33 }, () => rect) },
+      { ...selection, rects: [] },
+      { ...selection, rects: [{ ...rect, right: Number.POSITIVE_INFINITY }] },
+      { ...selection, rects: [{ ...rect, bottom: rect.top }] },
+      { ...selection, end: selection.start },
+      { ...selection, prefix: "p".repeat(33) },
+      { ...selection, text: "" },
+      { ...selection, text: "t".repeat(8_002) },
+    ]) {
+      expect(readHtmlRenderSelection(report(forged))).toBeUndefined();
+    }
+    expect(readHtmlRenderSelection(report({ ...selection, text: "t".repeat(8_001) }))).toEqual({
+      ...selection,
+      text: "t".repeat(8_001),
+    });
+    expect(
+      readHtmlRenderSelection(report(selection, "t3/notifications/highlight-result")),
+    ).toBeUndefined();
+  });
+});
+
+describe("readHtmlRenderHighlightResult", () => {
+  it("reads a highlight reply and its rect only when the quote was found", () => {
+    const result = (params: unknown) => ({
+      jsonrpc: "2.0",
+      method: "t3/notifications/highlight-result",
+      params,
+    });
+    const rect = { left: 0, top: 300, right: 200, bottom: 320 };
+    expect(readHtmlRenderHighlightResult(result({ id: "h-1", found: true, rect }))).toEqual({
+      id: "h-1",
+      found: true,
+      rect,
+    });
+    expect(readHtmlRenderHighlightResult(result({ id: "h-1", found: false, rect }))).toEqual({
+      id: "h-1",
+      found: false,
+    });
+    expect(readHtmlRenderHighlightResult(result({ id: 1, found: true }))).toBeUndefined();
+    expect(readHtmlRenderHighlightResult(result({ id: "h-1", found: "yes" }))).toBeUndefined();
+  });
+});
+
 describe("htmlRenderFromToolItem", () => {
   const result = { htmlRender: reference, message: "Rendered above your reply." };
 
@@ -143,5 +213,83 @@ describe("htmlRenderFromToolItem", () => {
     ] as const) {
       expect(htmlRenderFromToolItem({ toolName, output })).toEqual(reference);
     }
+  });
+});
+
+describe("htmlRenderBridgedPage", () => {
+  const fragment = "#t3-theme=%7B%7D</script>";
+  it("puts the base, fragment and blocked report ahead of the bootstrap, and the bridges last", () => {
+    const page = injectHtmlRenderBootstrap(
+      '<!doctype html><html><head lang="en"><title>x</title></head><body>x</body></html>',
+    );
+    const bridged = htmlRenderBridgedPage(page, { fullscreen: false, fragment })!;
+    const at = page.indexOf('<style id="t3-theme">');
+    expect(bridged.slice(0, at)).toBe(page.slice(0, at));
+    expect(bridged.slice(at)).toMatch(
+      /^<base href="about:srcdoc"><script>try\{history\.replaceState/,
+    );
+    // The fragment cannot close the script it sits in.
+    expect(bridged).toContain('"#t3-theme=%7B%7D\\u003c/script>"');
+    expect(bridged).toContain('if(d==="font-src")return;');
+    expect(bridged.endsWith(`</html>${HTML_RENDER_SELECTION_SCRIPT}`)).toBe(true);
+    expect(bridged).not.toContain(HTML_RENDER_ESCAPE_SCRIPT);
+    expect(
+      htmlRenderBridgedPage(page, { fullscreen: true, fragment })!.endsWith(
+        `</html>${HTML_RENDER_ESCAPE_SCRIPT}${HTML_RENDER_SELECTION_SCRIPT}`,
+      ),
+    ).toBe(true);
+    expect(
+      htmlRenderBridgedPage("<p>no bootstrap</p>", { fullscreen: false, fragment }),
+    ).toBeNull();
+  });
+});
+
+describe("htmlRenderNeedsOwnUrl", () => {
+  const page = (body: string) =>
+    injectHtmlRenderBootstrap(`<!doctype html><html><body>${body}</body></html>`);
+  const needsOwnUrl = (html: string, restrictiveCsp = false) =>
+    htmlRenderNeedsOwnUrl(html, { restrictiveCsp });
+
+  it.each([
+    '<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>',
+    '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter">',
+    "<style>@import url(x.css);</style>",
+    '<script type="module">import { a } from "https://esm.sh/a";</script>',
+    "<script type=module>await import('https://esm.sh/b')</script>",
+  ])("flags %s under a restrictive CSP only", (body) => {
+    expect(needsOwnUrl(page(body), true)).toBe(true);
+    expect(needsOwnUrl(page(body))).toBe(false);
+  });
+
+  it.each([
+    "<script type=module src=//unpkg.com/x.js></script>",
+    '<img src="//cdn.example.com/a.png">',
+    "<a href=//example.com/x>x</a>",
+    "<div style=\"background:url('//cdn.example.com/b.png')\"></div>",
+    "<style>.a { background: url(//cdn.example.com/b.png) }</style>",
+    '<script>fetch("//api.example.com/data")</script>',
+    "<script>const u = `//${host}/x`;</script>",
+    '<base href="https://example.com/">',
+    "<script>addEventListener('hashchange', show)</script>",
+    "<script>tab = location.hash.slice(1)</script>",
+    "<style>section:target { display: block }</style>",
+    "<script>history.pushState(null, '', '?tab=2')</script>",
+  ])("keeps %s on its own URL everywhere", (body) => {
+    expect(needsOwnUrl(page(body))).toBe(true);
+  });
+
+  it.each([
+    "<p>Report</p>",
+    '<script>const src = "https://example.com";</script><img src="https://example.com/a.png">',
+    '<a href="https://example.com">link</a><p>Data to import from https://x.com</p>',
+    '<script>// a comment\nconst a = 1; // another\nconst b = "a // b";</script>',
+    `<p>${"import ".repeat(20_000)}</p>`,
+    `<p>="${" ".repeat(200_000)}</p>`,
+  ])("bridges %s", (body) => {
+    expect(needsOwnUrl(page(body), true)).toBe(false);
+  });
+
+  it("keeps a page without the bootstrap on its own URL", () => {
+    expect(needsOwnUrl("<!doctype html><p>Report</p>")).toBe(true);
   });
 });
