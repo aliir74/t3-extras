@@ -1,5 +1,5 @@
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { isListedThreadLineage } from "@t3tools/contracts";
+import { isListedThreadLineage } from "@t3tools/contracts/orchestrationV2";
 import { useEffect, useRef } from "react";
 
 import { Tooltip, TooltipTrigger, TooltipPopup } from "../components/ui/tooltip";

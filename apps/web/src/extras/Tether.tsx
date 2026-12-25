@@ -1,10 +1,10 @@
-// oxlint-disable t3code/no-untranslated-copy -- a personal build with one reader, in English
+// oxlint-disable t3code/no-untranslated-copy -- the optional desktop extras use English labels
 import {
   parseScopedThreadKey,
   scopedThreadKey,
   scopeThreadRef,
 } from "@t3tools/client-runtime/environment";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useNavigate } from "@tanstack/react-router";
 import { AnchorIcon, CornerUpLeftIcon, XIcon } from "lucide-react";
 import { useEffect } from "react";

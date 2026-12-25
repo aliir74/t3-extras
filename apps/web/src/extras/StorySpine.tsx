@@ -1,6 +1,6 @@
-// oxlint-disable t3code/no-untranslated-copy -- a personal build with one reader, in English
+// oxlint-disable t3code/no-untranslated-copy -- the optional desktop extras use English labels
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { assistantCitationsToPlainText } from "@t3tools/shared/assistantCitations";
 import { replaceComposerContextReferences } from "@t3tools/shared/composerContextReferences";
 import * as DateTime from "effect/DateTime";
@@ -37,7 +37,7 @@ function stamp(at: number): string {
 function Spine({ threadRef }: { readonly threadRef: ScopedThreadRef }) {
   const items = useTimelineVisibleTurnItems(threadRef);
   const messages = items.flatMap(({ item }) =>
-    // Another thread's or a schedule's message is not a user turn.
+    // Another thread's or a schedule's message is not a user prompt.
     item.type === "user_message" && !item.senderThreadId && !item.scheduledTaskId
       ? [{ id: item.messageId, text: plain(item.text), at: timeOf(item) }]
       : [],

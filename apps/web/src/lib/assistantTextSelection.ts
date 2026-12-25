@@ -1,6 +1,6 @@
-import { type AssistantCitation } from "@t3tools/contracts";
+import type { AssistantCitation } from "@t3tools/contracts/assistantCitations";
 
-import { mathWrapperOf } from "../markdown-clipboard";
+import { MARKDOWN_CHROME_SELECTOR, mathWrapperOf } from "@t3tools/shared/markdownClipboard";
 import type { HtmlRenderBridge } from "./htmlRenderSelection";
 
 export {
@@ -22,11 +22,14 @@ export type AssistantCitationTextAnchor = {
   source: HTMLElement;
   range: Range;
   viewport: HTMLElement;
+  /** Where Cite was clicked, relative to `source`. */
+  clickedAt?: { x: number; y: number };
 };
 
 /** A quote inside an HTML render, whose text lives in the frame's own document. */
 export type AssistantCitationHtmlRenderAnchor = {
   kind: "html-render";
+  clickedAt?: never;
   /** The row wrapper that holds the frame. */
   source: HTMLElement;
   frame: HTMLIFrameElement;
@@ -59,7 +62,7 @@ export function findAssistantCitationSourceAnchor(
   return range ? { source, range, viewport } : null;
 }
 
-const EXCLUDED_SELECTOR = ASSISTANT_TEXT_EXCLUDED_SELECTOR;
+const EXCLUDED_SELECTOR = `${ASSISTANT_TEXT_EXCLUDED_SELECTOR}, ${MARKDOWN_CHROME_SELECTOR}`;
 const BLOCK_SELECTOR = ASSISTANT_TEXT_BLOCK_SELECTOR;
 
 /** A text node, or a whole rendered formula standing for its TeX. */
@@ -127,6 +130,7 @@ function isUsableRange(root: HTMLElement, range: Range): boolean {
 
 function isUnselectable(text: Text): boolean {
   const element = mathWrapperOf(text.parentElement) ?? text.parentElement;
+  if (element?.closest(MARKDOWN_CHROME_SELECTOR)) return true;
   const view = element?.ownerDocument?.defaultView;
   return !!element && !!view && view.getComputedStyle(element).userSelect === "none";
 }

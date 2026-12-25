@@ -1,4 +1,4 @@
-// oxlint-disable t3code/no-untranslated-copy -- a personal build with one reader, in English
+// oxlint-disable t3code/no-untranslated-copy -- the optional desktop extras use English labels
 import { WandIcon } from "lucide-react";
 
 import { Popover, PopoverPopup, PopoverTrigger } from "../components/ui/popover";

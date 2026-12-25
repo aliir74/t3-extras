@@ -1,3 +1,5 @@
+import { useExtraOn } from "~/extras/extrasStore";
+import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import type { ChatComposerProps } from "./ChatComposer";
 import type { PromptUltrathink } from "./TraitsPicker";
 import type { ProviderInstanceEntry } from "../../providerInstances";
@@ -11,14 +13,11 @@ import {
   ComposerModelPicker,
   type RuntimeModeOption,
 } from "./ComposerFooterControls";
-import {
-  type EnvironmentId,
-  type ModelSelection,
-  type ProviderDriverKind,
-  type ProviderInstanceId,
-  type RuntimeMode,
-  type ServerProvider,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import type { EffortDisplay } from "@t3tools/contracts/settings";
 import { cn } from "~/lib/utils";
 import { resolveComposerTraitsInput } from "./composerProviderState";
@@ -166,7 +165,22 @@ export function ComposerControlsBar(props: {
     promptUltrathink,
     onPromptEdit,
   });
-  const effort = describeComposerEffort(traitsInput, props.effortDisplay, controlSize, m);
+  const split = useExtraOn("reasoning");
+  const effort = describeComposerEffort(
+    traitsInput,
+    split ? "label" : props.effortDisplay,
+    controlSize,
+    m,
+  );
+  const separate = split && traitsInput !== null && !!(effort.suffix || effort.detail);
+  const pickerFooter = (
+    <ComposerPickerFooter
+      traits={traitsInput}
+      runtimeMode={compatibleRuntimeMode}
+      runtimeModeOptions={compatibleRuntimeModeOptions}
+      onRuntimeModeChange={handleRuntimeModeChange}
+    />
+  );
   const restingBlockDefs = showModeBlock
     ? [
         {
@@ -221,20 +235,13 @@ export function ComposerControlsBar(props: {
         MODEL_TRIGGER_STATES,
         composerControlsCollapsed ? "min-w-13 shrink text-xs!" : "min-w-13",
       )}
-      triggerSuffix={effort.suffix}
-      triggerDetail={effort.detail}
+      triggerSuffix={separate ? null : effort.suffix}
+      triggerDetail={separate ? null : effort.detail}
       triggerShortcuts={
-        pickerOwnsModeShortcut ? "composer.effort composer.mode" : "composer.effort"
+        separate ? "" : pickerOwnsModeShortcut ? "composer.effort composer.mode" : "composer.effort"
       }
-      effortColumn={<ComposerEffortColumn traits={traitsInput} />}
-      footer={
-        <ComposerPickerFooter
-          traits={traitsInput}
-          runtimeMode={compatibleRuntimeMode}
-          runtimeModeOptions={compatibleRuntimeModeOptions}
-          onRuntimeModeChange={handleRuntimeModeChange}
-        />
-      }
+      effortColumn={separate ? undefined : <ComposerEffortColumn traits={traitsInput} />}
+      footer={separate ? null : pickerFooter}
       terminalOpen={terminalOpen}
       open={modelPickerOpen}
       instanceIndicatorBackground={
@@ -269,6 +276,34 @@ export function ComposerControlsBar(props: {
   ) : (
     <>
       {composerModelPicker}
+      {separate && (
+        <Popover>
+          <PopoverTrigger
+            render={
+              <ComposerControl
+                size={controlSize}
+                disabled={providerCatalogPending || isSendBusy}
+                aria-label={effort.detail ?? undefined}
+                data-composer-shortcut={
+                  pickerOwnsModeShortcut ? "composer.effort composer.mode" : "composer.effort"
+                }
+                className="shrink-0"
+              />
+            }
+          >
+            {effort.suffix ?? effort.detail}
+          </PopoverTrigger>
+          <PopoverPopup
+            side="top"
+            align="end"
+            className="flex max-h-[min(28rem,var(--available-height))] w-60 flex-col overflow-hidden"
+            padding="none"
+          >
+            <ComposerEffortColumn traits={traitsInput} />
+            {pickerFooter}
+          </PopoverPopup>
+        </Popover>
+      )}
 
       <>
         {restingBlockDefs.map((def, index) => {

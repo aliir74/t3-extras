@@ -1,7 +1,7 @@
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import {
   HTML_RENDER_COLUMN_WIDTH,
-  htmlRenderFrameHeight,
+  htmlRenderFitHeight,
   type HtmlRenderReference,
 } from "@t3tools/shared/htmlRender";
 import { useGT } from "gt-react";
@@ -11,6 +11,7 @@ import { useRef, useState } from "react";
 import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
 import type { HtmlRenderBridge } from "~/lib/htmlRenderSelection";
 import { observeResize } from "~/lib/observeResize";
+import { textDirection } from "~/textDirection";
 
 import { HtmlRenderDocument, type HtmlRenderDocumentBridge } from "../files/BrowserDocumentFrame";
 import { Button } from "../ui/button";
@@ -26,6 +27,7 @@ export function HtmlRenderDialog(props: {
   readonly bridge?: Omit<HtmlRenderDocumentBridge, "fullscreen"> | undefined;
   readonly htmlRender: HtmlRenderReference;
   readonly threadRef?: ScopedThreadRef | undefined;
+  readonly onComplete?: () => void;
   readonly onClose: () => void;
   /**
    * The composer sits behind this dialog, so a cite closes it and anchors the comment editor
@@ -57,7 +59,7 @@ export function HtmlRenderDialog(props: {
   const [contentHeight, setContentHeight] = useState<number>();
   // Zoom divides the page's layout width, so the page reflows to fill the card
   // at every level, and the frame is as tall as the page so only the card scrolls.
-  const height = htmlRenderFrameHeight(props.htmlRender, width / zoom, contentHeight);
+  const height = htmlRenderFitHeight(props.htmlRender, width / zoom, contentHeight);
   const { cite } = props;
   // Presses on the actions must land inside the popup, or the modal reads them as outside presses.
   const selectionToolbar = useHtmlRenderSelectionToolbar({
@@ -91,13 +93,15 @@ export function HtmlRenderDialog(props: {
           >
             <XIcon />
           </Button>
+          {/* Keep the measured width fixed when a page reflows just enough to toggle the scrollbar. */}
           <div
             ref={cardRef}
-            className="max-h-[min(86vh,calc(100vh-160px))] overflow-y-auto overscroll-contain rounded-lg bg-background p-4 shadow-2xl ring-1 ring-border/70"
+            className="max-h-[min(86vh,calc(100vh-160px))] scrollbar-gutter-stable overflow-y-auto overscroll-contain rounded-lg bg-background p-4 shadow-2xl ring-1 ring-border/70"
           >
             <div ref={measureBox}>
               <div style={{ zoom, height }}>
                 <HtmlRenderDocument
+                  key={props.src}
                   frameRef={previewRef}
                   src={props.src}
                   bridge={
@@ -106,7 +110,9 @@ export function HtmlRenderDialog(props: {
                   title={title}
                   threadRef={props.threadRef}
                   className="block size-full outline-none"
-                  onContentHeight={setContentHeight}
+                  awaitingHeight={contentHeight === undefined}
+                  onContentHeight={(height) => setContentHeight(height)}
+                  {...(props.onComplete ? { onComplete: props.onComplete } : {})}
                   onUnhandledEscape={props.onClose}
                   bridgeRef={bridgeRef}
                   onSelection={selectionToolbar.onSelection}
@@ -116,7 +122,9 @@ export function HtmlRenderDialog(props: {
           </div>
           {selectionToolbar.toolbar}
           <div className="mt-2 flex min-w-0 items-center justify-center gap-3 text-xs text-white/80">
-            <span className="truncate">{title}</span>
+            <span className="truncate" dir={textDirection(title)}>
+              {title}
+            </span>
             <div className="flex shrink-0 items-center gap-1">
               <Button
                 aria-label={gt`Zoom out`}

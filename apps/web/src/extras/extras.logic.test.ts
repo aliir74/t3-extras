@@ -1,3 +1,5 @@
+import { appendGeneratedImageEmbeds } from "@t3tools/shared/generatedImageMarkdown";
+import { splitGeneratedImages } from "./generatedImages.logic";
 import { describe, expect, it } from "vite-plus/test";
 
 import { eveningPhase, extrasDay, namesWork, threadKind } from "./evening.logic";
@@ -142,5 +144,41 @@ describe("spine", () => {
   it("labels with the first sentence", () => {
     expect(spineLabel("Add the export button. Then test it.")).toBe("Add the export button.");
     expect(spineLabel("word ".repeat(40)).length).toBeLessThanOrEqual(72);
+  });
+});
+
+describe("Codex images after closing alerts", () => {
+  const done = "> [!TIP]\n> **Done**\n> - ✅ **Game built**";
+  const paths = Array.from(
+    { length: 5 },
+    (_, i) => `/Users/demo/.codex/generated_images/session/exec-${i}.png`,
+  );
+  const images = appendGeneratedImageEmbeds("", paths);
+  it("folds the adapter's entire suffix and preserves the exact body", () => {
+    const body = "![Before](/tmp/before.png)\n\n" + done;
+    expect(splitGeneratedImages(appendGeneratedImageEmbeds(body, paths))).toEqual({
+      body,
+      images,
+      count: 5,
+    });
+  });
+  it("keeps the no-visual footer with the text when a single image arrives later", () => {
+    const body = done + "\n\n~~no-visual: backend only~~";
+    expect(splitGeneratedImages(appendGeneratedImageEmbeds(body, paths.slice(0, 1)))).toEqual({
+      body,
+      images: images.split("\n\n")[0],
+      count: 1,
+    });
+  });
+  it.each([
+    images,
+    "Your art\n\n" + images,
+    done + "\n\n![](</tmp/after.png>)",
+    done + "\n\n![Selected](<" + paths[0] + ">)",
+    done + "\n\nHere is the artwork\n\n" + images,
+    done + "\n\n" + images + "\n\nCaption",
+    images + "\n\n" + done,
+  ])("leaves deliberate output alone (%#)", (reply) => {
+    expect(splitGeneratedImages(reply)).toBeNull();
   });
 });

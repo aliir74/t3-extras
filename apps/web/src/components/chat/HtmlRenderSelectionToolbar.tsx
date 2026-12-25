@@ -1,9 +1,9 @@
 import {
   ASSISTANT_CITATION_MAX_TEXT_LENGTH,
   AssistantCitation,
-  type MessageId,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/assistantCitations";
+import { type MessageId } from "@t3tools/contracts/baseSchemas";
+import { type ScopedThreadRef } from "@t3tools/contracts/environment";
 import { withAssistantCitationHtmlRender } from "@t3tools/shared/assistantCitations";
 import type { HtmlRenderSelection } from "@t3tools/shared/htmlRender";
 import * as Option from "effect/Option";

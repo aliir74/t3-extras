@@ -1,7 +1,7 @@
 const IDLE_MS = 20_000;
 
 /**
- * Marks <html> while the user types. Focus alone does not count, because opening a thread puts the
+ * Marks <html> while you type. Focus alone does not count, because opening a thread puts the
  * cursor in the composer. extras.css fades both sides while the mark is there.
  */
 export function startQuietMargins(): () => void {

@@ -1,5 +1,20 @@
 /* Every rule needs its feature's flag on <html>, so a switch that is off leaves no trace. */
 
+[data-x-rest-notice] {
+  display: none;
+}
+:root[data-x-rest] [data-app-sidebar]:has([data-thread-item][data-x-work]) [data-x-rest-notice] {
+  display: flex;
+}
+:root[data-x-rest] [data-thread-item][data-x-work]:not(:hover, :focus-within) {
+  opacity: 0.32;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-x-rest] [data-thread-item][data-x-work] {
+    transition: opacity 0.25s;
+  }
+}
+
 /* Evening mode. The app theme sets these inline on <html>, so they need !important. */
 :root[data-x-warm] {
   --app-theme-canvas: #fbf3e2 !important;
@@ -102,4 +117,52 @@
   :root[data-x-onecall] .chat-markdown > [data-markdown-alert] li {
     transition: none;
   }
+}
+
+@media (min-width: 640px) {
+  :root[data-x-compact] [data-x-simple] {
+    position: relative;
+    background: color-mix(in srgb, var(--foreground) 4%, var(--background));
+  }
+  :root[data-x-compact] [data-x-simple] [data-chat-composer-body] {
+    padding: 10px 14px 10px 44px;
+    background: var(--background);
+    border-radius: 15px;
+    box-shadow: 0 1px 3px #0001;
+  }
+  :root[data-x-compact] [data-x-simple] .composer-tiptap {
+    min-height: calc(1lh + 8px);
+  }
+  :root[data-x-compact] [data-x-simple] [data-x-attach] {
+    position: absolute;
+    inset-inline-start: 7px;
+    top: 7px;
+    z-index: 2;
+  }
+  :root[data-x-compact] [data-x-simple] [data-chat-composer-footer] {
+    padding: 4px 8px;
+  }
+  :root[data-x-compact] [data-x-simple] [data-chat-composer-footer-controls] {
+    gap: 4px;
+  }
+}
+:root[data-x-inbox] [data-testid="sidebar-row-card"] {
+  border-radius: 9px;
+  box-shadow: none;
+  border-color: transparent;
+}
+:root[data-x-inbox] [data-testid="sidebar-row-card"][aria-current] {
+  background: color-mix(in srgb, var(--foreground) 6%, transparent);
+}
+:root[data-x-workspace] [data-thread-details-card] {
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--foreground) 2.5%, var(--background));
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+:root[data-x-workspace] [data-thread-details-unit] section {
+  padding: 4px;
+}
+:root[data-x-workspace] [data-thread-details-block-id="usage"],
+:root[data-x-workspace] [data-thread-details-block-id="context"] {
+  background: color-mix(in srgb, var(--foreground) 2%, transparent);
 }

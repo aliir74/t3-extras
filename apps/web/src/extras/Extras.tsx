@@ -1,9 +1,9 @@
-// oxlint-disable t3code/no-untranslated-copy -- a personal build with one reader, in English
+// oxlint-disable t3code/no-untranslated-copy -- the optional desktop extras use English labels
 import { MoonIcon } from "lucide-react";
 import { useEffect } from "react";
 
 import "./extras.css";
-import { EveningMode, useEveningPhase } from "./EveningMode";
+import { EveningMode } from "./EveningMode";
 import { startExtrasFlags, useExtraOn } from "./extrasStore";
 import { Kilim } from "./Kilim";
 import { startQuietMargins } from "./quietMargins";
@@ -22,13 +22,13 @@ export function Extras() {
 /** Sits above the sidebar's bottom buttons. */
 export function ExtrasSidebarFoot() {
   const kilim = useExtraOn("kilim");
-  const { rest } = useEveningPhase();
+  const evening = useExtraOn("evening");
   return (
     <>
-      {rest ? (
-        <p className="flex items-center gap-1.5 px-1 text-xs text-muted-foreground">
+      {evening ? (
+        <p data-x-rest-notice className="items-center gap-1.5 px-1 text-xs text-muted-foreground">
           <MoonIcon aria-hidden className="size-3" />
-          Work rests until 7 am
+          Work threads dimmed
         </p>
       ) : null}
       {kilim ? <Kilim /> : null}

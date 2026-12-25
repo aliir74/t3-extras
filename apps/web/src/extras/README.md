@@ -1,24 +1,25 @@
-# Extras
+# Desktop extras
 
-The desktop switches live in this folder.
+See the [setup and usage guide](../../../../README.md) for installation and examples. The wand opens `ExtrasMenu.tsx`. The switch list, saved preferences and root HTML attributes come from `extrasStore.ts`.
 
-| Switch             | Main files                                     |
-| ------------------ | ---------------------------------------------- |
-| Evening mode       | `EveningMode.tsx`, `evening.logic.ts`          |
-| Kilim              | `Kilim.tsx`, `kilim.logic.ts`, `kilimStore.ts` |
-| Tether             | `Tether.tsx`, `tether.logic.ts`                |
-| Story spine        | `StorySpine.tsx`, `spine.logic.ts`             |
-| Quiet margins      | `quietMargins.ts`, `extras.css`                |
-| One call at a time | `extras.css`                                   |
-| Slide to compare   | `SlideToCompare.tsx`, `compare.logic.ts`       |
+| Switch                | Source                                                          |
+| --------------------- | --------------------------------------------------------------- |
+| Kilim                 | `Kilim.tsx`, `kilim.logic.ts`, `kilimStore.ts`, `paintKilim.ts` |
+| Separate reasoning    | `../components/chat/ComposerControlsBar.tsx`                    |
+| Compact composer      | `../components/chat/ChatComposer.tsx`, `extras.css`             |
+| Compact sidebar       | `../components/Sidebar.tsx`, `extras.css`                       |
+| Workspace tray        | `../components/chat/ThreadDetailsPanel.tsx`, `extras.css`       |
+| Evening mode          | `EveningMode.tsx`, `evening.logic.ts`, `useThreadKinds.ts`      |
+| Tether                | `Tether.tsx`, `tether.logic.ts`                                 |
+| Story spine           | `StorySpine.tsx`, `spine.logic.ts`                              |
+| Quiet margins         | `quietMargins.ts`, `extras.css`                                 |
+| One call at a time    | `extras.css`                                                    |
+| Fold generated images | `AssistantMarkdown.tsx`, `generatedImages.logic.ts`             |
+| Slide to compare      | `SlideToCompare.tsx`, `compare.logic.ts`                        |
 
-## Add one
+## Add a switch
 
-1. Add an entry to `EXTRAS` in `extrasStore.ts`. The switch, the default (on) and the `data-x-<id>` flag on `<html>` come from it.
-2. Styles go in `extras.css` under `[data-x-<id>]`. A component returns `null` when `useExtraOn("<id>")` is false.
-3. A component that fills the whole app goes in `Extras.tsx`; one at the bottom of the sidebar goes in `ExtrasSidebarFoot`.
-4. Off must remove it fully.
-
-## Local builds
-
-Follow the [development guide](../../../../docs/operations/00_development.md). The install script swaps an existing web build in `apps/web/dist`. It only affects desktop apps already configured to load that directory.
+1. Add an entry to `EXTRAS` in `extrasStore.ts`. New switches default to on.
+2. Scope styles under `[data-x-<id>]` in `extras.css`. Read component state with `useExtraOn("<id>")`.
+3. Mount app-wide components in `Extras.tsx` and sidebar footer components in `ExtrasSidebarFoot`.
+4. Check that switching the feature off restores the original behavior. Document the switch here and in the root README.

@@ -1,4 +1,5 @@
-// oxlint-disable t3code/no-untranslated-copy -- a personal build with one reader, in English
+// oxlint-disable t3code/no-untranslated-copy -- the optional desktop extras use English labels
+import { ChevronsLeftRightIcon } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 import { Button } from "../components/ui/button";
@@ -84,7 +85,7 @@ function Slider({ pair }: { readonly pair: Pair }) {
   return (
     <div
       data-x-compare-slider
-      className="relative my-2 max-w-full overflow-hidden rounded-lg border border-border select-none has-focus-visible:border-ring"
+      className="group/compare relative my-2 max-w-full overflow-hidden rounded-lg border border-border select-none has-focus-visible:border-ring"
       style={
         {
           aspectRatio: pair.ratio,
@@ -113,14 +114,15 @@ function Slider({ pair }: { readonly pair: Pair }) {
       </span>
       <span
         aria-hidden
-        className="absolute inset-y-0 start-(--seam) w-0.5 -translate-x-1/2 bg-white shadow-md"
+        className="pointer-events-none absolute inset-y-0 left-(--seam) w-[4px] -translate-x-1/2 bg-compare-seam shadow-md ring-1 ring-white"
       >
-        <span className="absolute top-1/2 start-1/2 flex size-7 -translate-1/2 items-center justify-center rounded-full bg-white text-xs text-black shadow-md">
-          ‹›
+        <span className="absolute top-1/2 left-1/2 flex size-[40px] -translate-1/2 items-center justify-center rounded-full border-2 border-white bg-linear-to-br from-compare-highlight to-compare-shade text-white shadow-lg shadow-compare-ink/30 transition-transform group-hover/compare:scale-110 group-has-focus-visible/compare:ring-2 group-has-focus-visible/compare:ring-inset group-has-focus-visible/compare:ring-compare-ink motion-reduce:transition-none">
+          <ChevronsLeftRightIcon size={24} strokeWidth={3} />
         </span>
       </span>
       <input
         type="range"
+        dir="ltr"
         min={0}
         max={100}
         step={0.5}

@@ -1,3 +1,4 @@
+import { useExtraOn } from "~/extras/extrasStore";
 import { T, useMessages } from "gt-react";
 import {
   getClientSettings,
@@ -17,7 +18,12 @@ import {
 
 /** Menu body that shows and hides thread details items. The card's context menu and Settings share it. */
 export function ThreadDetailsItemsMenuItems() {
-  const visibility = useClientSettings(resolveThreadDetailsVisibility);
+  const tray = useExtraOn("workspace");
+  const visibility = useClientSettings((settings) =>
+    resolveThreadDetailsVisibility(
+      tray ? { ...settings, threadDetailsUsageEnabled: true } : settings,
+    ),
+  );
   const order = useClientSettings(resolveThreadDetailsOrder);
   const m = useMessages();
   return (
@@ -32,7 +38,13 @@ export function ThreadDetailsItemsMenuItems() {
             checked={visibility[item.id]}
             onCheckedChange={(checked) =>
               updateClientSettings({
-                threadDetailsItems: setThreadDetailsItem(getClientSettings(), item, checked),
+                threadDetailsItems: setThreadDetailsItem(
+                  tray
+                    ? { ...getClientSettings(), threadDetailsUsageEnabled: true }
+                    : getClientSettings(),
+                  item,
+                  checked,
+                ),
               })
             }
           >

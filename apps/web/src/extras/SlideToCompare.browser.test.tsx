@@ -1,5 +1,7 @@
 import { expect, it } from "vite-plus/test";
 
+import { userEvent } from "vite-plus/test/browser";
+import "../index.css";
 import { act, render } from "../../test/render";
 import { useExtras } from "./extrasStore";
 import { SlideToCompare } from "./SlideToCompare";
@@ -53,4 +55,26 @@ it("keeps a row that is not a pair, and gives the table back when it is off", as
   expect(sliders(container).length).toBe(0);
   expect(shown(container)).toBe(2);
   expect(container.querySelector("button")).toBeNull();
+});
+
+it("keeps the handle distinct on white screenshots and follows the keyboard", async () => {
+  await using view = await render(
+    <SlideToCompare>
+      <img alt="Before" src={picture(400, 160, "white")} />
+      <img alt="After" src={picture(400, 160, "white")} />
+    </SlideToCompare>,
+  );
+  const slider = view.getByRole("slider");
+  await expect.element(slider).toBeVisible();
+  const seam = view.container.querySelector<HTMLElement>(
+    "[data-x-compare-slider] > span[aria-hidden]",
+  )!;
+  const handle = seam.querySelector("span")!;
+  expect(getComputedStyle(seam).backgroundColor).not.toBe("rgb(255, 255, 255)");
+  expect(seam.getBoundingClientRect().width).toBeGreaterThanOrEqual(3);
+  expect(handle.getBoundingClientRect().width).toBeGreaterThanOrEqual(36);
+  const start = handle.getBoundingClientRect().left;
+  (slider.element() as HTMLInputElement).focus();
+  await userEvent.keyboard("{ArrowRight}");
+  await expect.poll(() => handle.getBoundingClientRect().left).toBeGreaterThan(start);
 });

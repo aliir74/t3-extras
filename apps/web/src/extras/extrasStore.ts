@@ -1,9 +1,29 @@
-// oxlint-disable t3code/no-untranslated-copy -- a personal build with one reader, in English
+// oxlint-disable t3code/no-untranslated-copy -- the optional desktop extras use English labels
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
 /** One entry per feature. The switch list, the defaults and the `data-x-*` flags all read this. */
 export const EXTRAS = [
+  {
+    id: "reasoning",
+    label: "Separate reasoning",
+    hint: "Change effort and speed beside the model picker.",
+  },
+  {
+    id: "compact",
+    label: "Compact composer",
+    hint: "Keep attachments beside the prompt and controls in a slim footer.",
+  },
+  {
+    id: "inbox",
+    label: "Compact sidebar",
+    hint: "Title and project icon first, project name below.",
+  },
+  {
+    id: "workspace",
+    label: "Workspace tray",
+    hint: "Show limits and context alongside the existing workspace actions.",
+  },
   {
     id: "evening",
     label: "Evening mode",
@@ -14,6 +34,11 @@ export const EXTRAS = [
   { id: "spine", label: "Story spine", hint: "The turning points of a long thread" },
   { id: "quiet", label: "Quiet margins", hint: "Both sides fade while you write" },
   { id: "onecall", label: "One call at a time", hint: "Only the next question stays sharp" },
+  {
+    id: "generatedImages",
+    label: "Fold generated images",
+    hint: "Group images Codex adds after the closing boxes.",
+  },
   { id: "compare", label: "Slide to compare", hint: "Drag between before and after images" },
 ] as const;
 
