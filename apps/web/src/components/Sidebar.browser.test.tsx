@@ -29,6 +29,7 @@ import { page, userEvent } from "vite-plus/test/browser";
 import { useState } from "react";
 
 import { act, fakeTimers, render, stubGlobal } from "../../test/render";
+import { useExtras } from "../extras/extrasStore";
 import { openCommandPalette } from "../commandPaletteBus";
 import { DraftId, useComposerDraftStore } from "../composerDraftStore";
 import { makeThreadFixture } from "../test-fixtures";
@@ -1035,6 +1036,7 @@ describe("sidebar settled placement", () => {
 
   // regression: #61399 Settled rows drew the project icon after the layout hid it
   it("hides the project icon on a settled row when the layout hides it", async () => {
+    using _layout = useSavedLayout();
     const previousSettings = getClientSettings();
     __setClientSettingsForTests({
       ...DEFAULT_CLIENT_SETTINGS,
@@ -1073,6 +1075,13 @@ describe("sidebar settled placement", () => {
     expect(settledRow()!.querySelector('[data-slot="project-monogram"]')).toBeNull();
   });
 });
+
+// These cases exercise the saved layout. Compact sidebar temporarily overrides it.
+function useSavedLayout() {
+  const { on, setOn } = useExtras.getState();
+  setOn("inbox", false);
+  return { [Symbol.dispose]: () => setOn("inbox", on.inbox) };
+}
 
 async function useDesktopViewport() {
   const viewport = { width: window.innerWidth, height: window.innerHeight };
@@ -1282,6 +1291,7 @@ describe("sidebar thread card layout", () => {
       environments: 2,
     },
   ])("$name: every card fits the height it reserves", async (row) => {
+    using _layout = useSavedLayout();
     const { layout, heights } = row;
     const environments = "environments" in row ? row.environments : 1;
     const scale = ("fontSize" in row ? row.fontSize : 16) / 16;
@@ -1655,6 +1665,7 @@ describe("sidebar thread group collapse", () => {
 describe("sidebar thread group rows", () => {
   // regression: #62559 grouped rows drew the project icon after the layout hid it
   it("hides the project icon on a grouped row when the layout hides it", async () => {
+    using _layout = useSavedLayout();
     const previousSettings = getClientSettings();
     __setClientSettingsForTests({
       ...DEFAULT_CLIENT_SETTINGS,
@@ -1686,6 +1697,10 @@ describe("sidebar thread group rows", () => {
       screen.container.querySelector<HTMLElement>('[data-testid="sidebar-row-outline"]');
     await expect.poll(groupedRow).not.toBeNull();
 
+    expect(groupedRow()!.querySelector('[data-slot="project-monogram"]')).toBeNull();
+    await act(() => useExtras.getState().setOn("inbox", true));
+    expect(groupedRow()!.querySelector('[data-slot="project-monogram"]')).not.toBeNull();
+    await act(() => useExtras.getState().setOn("inbox", false));
     expect(groupedRow()!.querySelector('[data-slot="project-monogram"]')).toBeNull();
   });
 });
