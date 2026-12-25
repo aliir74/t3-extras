@@ -1,7 +1,6 @@
 import type { TodayMode } from "./extrasStore";
 
 const MORNING_HOUR = 7;
-const DAY_MS = 86_400_000;
 
 export interface EveningPhase {
   /** Work threads fade. */
@@ -72,10 +71,4 @@ export function weekStart(now: Date): number {
   start.setHours(0, 0, 0, 0);
   start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
   return start.getTime();
-}
-
-export const dayIndex = (at: number, start: number) => Math.round((midnight(at) - start) / DAY_MS);
-
-function midnight(at: number): number {
-  return new Date(at).setHours(0, 0, 0, 0);
 }

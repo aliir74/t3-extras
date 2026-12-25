@@ -1,4 +1,4 @@
-import { dayIndex, weekStart, type ThreadKind } from "./evening.logic";
+import { weekStart, type ThreadKind } from "./evening.logic";
 
 export interface Weft {
   readonly at: number;
@@ -43,42 +43,29 @@ export function weave(
   return changed ? next : cloth;
 }
 
-export interface ClothRow extends Weft {
-  readonly key: string;
-  readonly y: number;
-  readonly height: number;
-  readonly today: boolean;
-}
+const patterns = [
+  "Crown jewel",
+  "Star chain",
+  "Ram’s horns",
+  "Cypress garden",
+  "Jewel lattice",
+  "Silk road",
+  "Pomegranate orchard",
+] as const;
 
-const TODAY_HEIGHT = 56;
-const PAST_DAY_HEIGHT = 9;
-
-/** Today weaves on top, newest highest; each earlier day of the week lies pressed flat below. */
-export function layoutCloth(
-  cloth: Cloth,
-  now: Date,
-): { readonly rows: ReadonlyArray<ClothRow>; readonly height: number } {
+export function layoutCloth(cloth: Cloth, now: Date) {
   const start = weekStart(now);
-  const today = dayIndex(now.getTime(), start);
-  const days = new Map<number, Array<[string, Weft]>>();
-  for (const entry of Object.entries(cloth)) {
-    if (entry[1].at < start) continue;
-    const day = dayIndex(entry[1].at, start);
-    days.set(day, [...(days.get(day) ?? []), entry]);
+  const midnight = new Date(now).setHours(0, 0, 0, 0);
+  const pattern = patterns[(now.getDay() + 6) % 7]!;
+  const counts = { work: 0, personal: 0, own: 0 };
+  let today = 0;
+  let merged = 0;
+  for (const thread of Object.values(cloth)) {
+    if (thread.at < start) continue;
+    counts[thread.kind]++;
+    if (thread.at >= midnight) today++;
+    if (thread.merged) merged++;
   }
-  const rows: ClothRow[] = [];
-  let y = 0;
-  for (const day of [...days.keys()].sort((a, b) => b - a)) {
-    const entries = days.get(day)!.sort((a, b) => b[1].at - a[1].at);
-    const isToday = day === today;
-    const height = isToday
-      ? Math.min(6, TODAY_HEIGHT / entries.length)
-      : Math.min(1.5, PAST_DAY_HEIGHT / entries.length);
-    for (const [key, weft] of entries) {
-      rows.push({ key, ...weft, y, height, today: isToday });
-      y += height;
-    }
-    y += 1;
-  }
-  return { rows, height: Math.ceil(y) };
+  return { pattern, today, merged, ...counts };
 }
+export type KilimDesign = ReturnType<typeof layoutCloth>;

@@ -65,13 +65,31 @@ describe("kilim", () => {
     expect(weave(next, [], at(12))).toBe(next);
   });
 
-  it("puts today on top and stays small on a busy day", () => {
-    const cloth: Record<string, ReturnType<typeof weft>> = { monday: weft(at(9, 0, 21)) };
-    for (let index = 0; index < 60; index += 1) cloth[`t${index}`] = weft(at(9, index));
-    const { rows, height } = layoutCloth(cloth, at(12));
-    expect(rows[0]!.key).toBe("t59");
-    expect(rows.at(-1)!.key).toBe("monday");
-    expect(height).toBeLessThan(75);
+  it("rotates at local midnight and repeats next Monday", () => {
+    const names = [
+      "Crown jewel",
+      "Star chain",
+      "Ram’s horns",
+      "Cypress garden",
+      "Jewel lattice",
+      "Silk road",
+      "Pomegranate orchard",
+      "Crown jewel",
+    ];
+    for (const [offset, name] of names.entries()) {
+      expect(layoutCloth({}, at(0, 0, 21 + offset)).pattern).toBe(name);
+      expect(layoutCloth({}, at(23, 59, 21 + offset)).pattern).toBe(name);
+    }
+  });
+
+  it("counts today's detail separately from this week's border and merged threads", () => {
+    const cloth: Record<string, ReturnType<typeof weft>> = {
+      monday: { ...weft(at(23, 59, 21)), merged: true },
+      lastWeek: weft(at(23, 59, 20)),
+    };
+    for (let i = 0; i < 96; i++) cloth[`t${i}`] = weft(at(0, i));
+    expect(layoutCloth(cloth, at(12))).toMatchObject({ today: 96, work: 97, merged: 1 });
+    expect(layoutCloth(cloth, at(0, 0, 23))).toMatchObject({ today: 0, work: 97, merged: 1 });
   });
 });
 
