@@ -1,13 +1,24 @@
 // oxlint-disable t3code/no-untranslated-copy -- the optional desktop extras use English labels
-import { WandIcon } from "lucide-react";
+import {
+  ChevronDownIcon,
+  ImagesIcon,
+  MessagesSquareIcon,
+  MoonIcon,
+  PanelsTopLeftIcon,
+  WandIcon,
+} from "lucide-react";
+import { useId, useState } from "react";
 
+import { Button } from "../components/ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../components/ui/popover";
+import { Select, SelectItem, SelectPopup, SelectTrigger } from "../components/ui/select";
 import { SidebarMenuButton, SidebarMenuItem } from "../components/ui/sidebar";
 import { Switch } from "../components/ui/switch";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "../components/ui/tooltip";
 import { cn } from "../lib/utils";
 import { extrasDay } from "./evening.logic";
 import { useMinute } from "./extrasClock";
-import { EXTRAS, useExtras, type TodayMode } from "./extrasStore";
+import { EXTRA_GROUPS, EXTRAS, useExtras, type Extra, type TodayMode } from "./extrasStore";
 
 const TODAY_MODES: ReadonlyArray<{ readonly mode: TodayMode; readonly label: string }> = [
   { mode: "auto", label: "Normal" },
@@ -15,49 +26,125 @@ const TODAY_MODES: ReadonlyArray<{ readonly mode: TodayMode; readonly label: str
   { mode: "late", label: "Working late" },
 ];
 const FADE_HOURS = [15, 16, 17, 18, 19];
+const icons = {
+  focus: MoonIcon,
+  layout: PanelsTopLeftIcon,
+  threads: MessagesSquareIcon,
+  images: ImagesIcon,
+};
 
-/** The one place that turns every extra on and off. */
 export function ExtrasMenu() {
-  const { on, setOn, setAll } = useExtras();
-  const anyOn = EXTRAS.some((extra) => on[extra.id]);
   return (
     <SidebarMenuItem className="shrink-0">
       <Popover>
         <PopoverTrigger render={<SidebarMenuButton aria-label="Extras" size="icon" />}>
           <WandIcon />
         </PopoverTrigger>
-        <PopoverPopup side="top" align="start" width="md" data-x-extras-menu>
-          <div className="flex items-center justify-between gap-3 pb-1">
-            <p className="text-sm font-medium">Extras</p>
-            <Switch
-              size="sm"
-              checked={anyOn}
-              onCheckedChange={(value) => setAll(value)}
-              aria-label="All extras"
-            />
-          </div>
-          <ul>
-            {EXTRAS.map((extra) => (
-              <li key={extra.id} className="py-1.5">
-                <label className="flex cursor-pointer items-center justify-between gap-3">
-                  <span className="min-w-0">
-                    <span className="block text-sm">{extra.label}</span>
-                    <span className="block text-xs text-muted-foreground">{extra.hint}</span>
-                  </span>
-                  <Switch
-                    size="sm"
-                    checked={on[extra.id]}
-                    onCheckedChange={(value) => setOn(extra.id, value)}
-                    aria-label={extra.label}
-                  />
-                </label>
-                {extra.id === "evening" && on.evening ? <EveningOptions /> : null}
-              </li>
-            ))}
-          </ul>
+        <PopoverPopup
+          side="top"
+          align="start"
+          padding="none"
+          data-x-extras-menu
+          aria-label="Extras"
+        >
+          <ExtrasPanel />
         </PopoverPopup>
       </Popover>
     </SidebarMenuItem>
+  );
+}
+
+function ExtrasPanel() {
+  const { enabled, setEnabled, on } = useExtras();
+  const [open, setOpen] = useState<keyof typeof icons | null>("focus");
+  const id = useId();
+  const count = EXTRAS.filter((extra) => on[extra.id]).length;
+  return (
+    <div className="w-90 max-w-[calc(100vw-2rem)] bg-popover">
+      <div className="flex items-center gap-3 px-4 py-3.5">
+        <span className="text-base font-semibold">Extras</span>
+        <span className="ms-auto text-xs text-muted-foreground" aria-live="polite">
+          {enabled ? `${count} of ${EXTRAS.length} on` : "Paused"}
+        </span>
+        <Switch
+          size="sm"
+          checked={enabled}
+          onCheckedChange={setEnabled}
+          aria-label="Enable extras"
+        />
+      </div>
+      <div inert={!enabled} className="inert:opacity-50">
+        {EXTRA_GROUPS.map((group) => {
+          const Icon = icons[group.id];
+          const expanded = open === group.id;
+          const panelId = `${id}-${group.id}`;
+          return (
+            <section key={group.id} className="border-t">
+              <button
+                type="button"
+                aria-expanded={expanded}
+                aria-controls={panelId}
+                aria-label={group.title}
+                onClick={() => setOpen(expanded ? null : group.id)}
+                className="flex w-full cursor-pointer items-center gap-2.5 px-4 py-3.5 text-start hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none aria-expanded:pb-2"
+              >
+                <Icon
+                  aria-hidden
+                  className={cn("size-4 shrink-0 self-start mt-0.5", expanded && "text-primary")}
+                />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-semibold">{group.title}</span>
+                  {!expanded && (
+                    <span className="mt-1 block text-xs text-muted-foreground">
+                      {group.summary}
+                    </span>
+                  )}
+                </span>
+                <span className="text-xs text-muted-foreground">{group.items.length}</span>
+                <ChevronDownIcon
+                  aria-hidden
+                  className={cn("size-4 shrink-0", expanded && "rotate-180 text-primary")}
+                />
+              </button>
+              <ul id={panelId} hidden={!expanded} className="px-3 pb-2.5 sm:ps-9">
+                {expanded && group.items.map((extra) => <ExtraRow key={extra.id} extra={extra} />)}
+              </ul>
+            </section>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function ExtraRow({ extra }: { extra: Extra }) {
+  const { on, setOn } = useExtras();
+  return (
+    <li>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <label className="flex min-h-9 cursor-pointer items-center justify-between gap-2 rounded-md px-1.5 py-1.5 text-sm hover:bg-accent/60" />
+          }
+          delay={500}
+        >
+          <span>
+            {extra.label}
+            {"name" in extra && (
+              <span className="ms-0.5 text-xs text-muted-foreground"> {extra.name}</span>
+            )}
+          </span>
+          <Switch
+            size="sm"
+            checked={on[extra.id]}
+            onCheckedChange={(value) => setOn(extra.id, value)}
+            aria-description={extra.hint}
+          />
+        </TooltipTrigger>
+        <TooltipPopup side="right">{extra.hint}</TooltipPopup>
+      </Tooltip>
+      {extra.id === "evening" && on.evening ? <EveningOptions /> : null}
+    </li>
   );
 }
 
@@ -66,49 +153,40 @@ function EveningOptions() {
   const day = extrasDay(useMinute());
   const mode = today.day === day ? today.mode : "auto";
   return (
-    <div className="mt-1.5 flex flex-col gap-1.5 text-xs">
-      <div role="group" aria-label="Today" className="flex gap-1">
+    <div className="mx-1.5 mb-1.5 space-y-2 rounded-lg bg-muted/60 p-2 text-xs">
+      <div role="group" aria-label="Today" className="flex flex-wrap justify-between gap-0.5">
         {TODAY_MODES.map((option) => (
-          <Choice
+          <Button
             key={option.mode}
-            chosen={mode === option.mode}
+            size="compact"
+            variant={mode === option.mode ? "default" : "ghost"}
+            aria-pressed={mode === option.mode}
             onClick={() => setToday(day, option.mode)}
           >
             {option.label}
-          </Choice>
+          </Button>
         ))}
       </div>
-      <div role="group" aria-label="Work fades at" className="flex items-center gap-1">
-        <span className="me-1 text-muted-foreground">Work fades at</span>
-        {FADE_HOURS.map((hour) => (
-          <Choice key={hour} chosen={fadeHour === hour} onClick={() => setFadeHour(hour)}>
-            {String(hour - 12)}
-          </Choice>
-        ))}
-        <span className="text-muted-foreground">pm</span>
+      <div className="flex items-center justify-between ps-2">
+        Work fades at
+        <Select
+          value={fadeHour}
+          onValueChange={(hour) => {
+            if (hour !== null) setFadeHour(hour);
+          }}
+        >
+          <SelectTrigger aria-label="Work fades at" size="compact" variant="ghost">
+            {fadeHour - 12} pm
+          </SelectTrigger>
+          <SelectPopup>
+            {FADE_HOURS.map((hour) => (
+              <SelectItem key={hour} value={hour}>
+                {hour - 12} pm
+              </SelectItem>
+            ))}
+          </SelectPopup>
+        </Select>
       </div>
     </div>
-  );
-}
-
-function Choice(props: {
-  readonly chosen: boolean;
-  readonly onClick: () => void;
-  readonly children: string;
-}) {
-  return (
-    <button
-      type="button"
-      aria-pressed={props.chosen}
-      onClick={props.onClick}
-      className={cn(
-        "cursor-pointer whitespace-nowrap rounded-md border px-1.5 py-0.5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset",
-        props.chosen
-          ? "border-primary bg-primary text-primary-foreground"
-          : "border-border text-muted-foreground hover:text-foreground",
-      )}
-    >
-      {props.children}
-    </button>
   );
 }
