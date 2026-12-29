@@ -12,7 +12,7 @@ The Persian rug at the bottom of the sidebar changes as you settle threads. It h
 
 Hover over the rug to see today's count, this week's breakdown and how many settled threads have merged pull requests. The design gains detail at 7 and 25 settled threads in a day. The lower border shows the week's mix of work, personal and side projects. Reopening a thread removes it from the count. The week starts on Monday in your local time zone.
 
-**Just want the rug?** After setup, click the wand at the bottom of the sidebar. Turn off the top **Extras** switch, then turn on **Kilim**.
+**Just want the rug?** After setup, click the wand at the bottom of the sidebar. Open **Threads**, keep **Weave finished threads (Kilim)** on and switch off the other extras.
 
 ## Install
 
@@ -35,26 +35,28 @@ This revision is based on T3 Code Nightly `0.1.18-nightly.20261224.6733`. Check 
 
 2. Save any unsent drafts. In the desktop app, choose **View → Use Custom Frontend…**.
 3. Choose **Browse…** and select the **t3-extras/apps/web/dist** folder containing `index.html`. Choose **Trust and Use**. The window reloads.
-4. Open the **wand** at the bottom of the sidebar. All 12 switches start on. Switch off any you don't want. Your choices stay on this device.
+4. Open the **wand** at the bottom of the sidebar. All 12 switches start on. Open a section to change its switches. Your choices stay on this device.
 
 Keep the build folder in place. You can close the terminal after the build finishes.
 
 ## What the switches do
 
-| Switch                | How to use it                                                                                                                                  |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| Kilim                 | Settle a thread, then hover over the rug to see your counts.                                                                                   |
-| Separate reasoning    | Adjust effort and speed beside the model picker when the model supports them.                                                                  |
-| Compact composer      | Attach a file beside the prompt and use the smaller controls below it.                                                                         |
-| Compact sidebar       | Scan threads by title and project icon, with the project name underneath.                                                                      |
-| Workspace tray        | Check usage limits and context beside the thread's workspace actions.                                                                          |
-| Evening mode          | Set when work threads dim. Choose **Day off** or **Working late** to override the schedule until 7 am. The theme warms at 9 pm on normal days. |
-| Tether                | After spending two minutes in a thread, switch away. Use **Go back** in the strip to return.                                                   |
-| Story spine           | In a thread with at least three prompts, click a prompt under the brief to jump to it.                                                         |
-| Quiet margins         | Start typing to dim the side panels. Hover over a panel to bring it back.                                                                      |
-| One call at a time    | Focus on the first decision in a reply with Markdown alerts. Hover over the reply to reveal the rest at full brightness.                       |
-| Fold generated images | Expand the image count after a closing alert to see unlabeled images appended by Codex. Labeled images stay in place.                          |
-| Slide to compare      | Drag the divider between matching **Before** and **After** images, or choose **Show side by side**.                                            |
+**Focus** opens first. The other headings preview their settings. Hover over a switch for details. The switch beside **Extras** pauses all 12 features. Turn it back on to restore your choices.
+
+| Section           | Switch                            | How to use it                                                                                                                                  |
+| ----------------- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Focus             | Evening mode                      | Set when work threads dim. Choose **Day off** or **Working late** to override the schedule until 7 am. The theme warms at 9 pm on normal days. |
+| Focus             | Dim panels while typing           | Start typing to dim the side panels. Hover over a panel to bring it back.                                                                      |
+| Focus             | Focus on one question             | Focus on the first decision in a reply with Markdown alerts. Hover over the reply to reveal the rest at full brightness.                       |
+| Composer & layout | Compact composer                  | Attach a file beside the prompt and use the smaller controls below it.                                                                         |
+| Composer & layout | Separate effort & speed           | Adjust effort and speed beside the model picker when the model supports them.                                                                  |
+| Composer & layout | Compact sidebar                   | Scan threads by title and project icon, with the project name underneath.                                                                      |
+| Composer & layout | Workspace tray                    | Check usage limits and context beside the thread's workspace actions.                                                                          |
+| Threads           | Return to a thread (Tether)       | After spending two minutes in a thread, switch away. Use **Go back** in the strip to return.                                                   |
+| Threads           | Jump to key moments (Story spine) | In a thread with at least three prompts, click a prompt under the brief to jump to it.                                                         |
+| Threads           | Weave finished threads (Kilim)    | Settle a thread, then hover over the rug to see your counts.                                                                                   |
+| Images            | Fold generated images             | Expand the image count after a closing alert to see unlabeled images appended by Codex. Labeled images stay in place.                          |
+| Images            | Slide to compare                  | Drag the divider between matching **Before** and **After** images, or choose **Show side by side**.                                            |
 
 **HTML citations** work independently of the switches. Select text in a rendered HTML preview and use the citation action to reference it in your next prompt.
 

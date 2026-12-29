@@ -48,7 +48,25 @@ vi.mock("../../state/environments", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../state/environments")>()),
   usePullRequestsSupported: () => true,
   useIssuesSupported: () => true,
+  useEnvironments: () => ({ environments: [] }),
 }));
+// Include the memory warning in the narrow footer alongside the update controls.
+vi.mock("../../state/presentation", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../state/presentation")>();
+  const { Atom } = await import("effect/reactivity");
+  const { CALM_HOST_PRESSURE } = await import("@t3tools/contracts/resourceTelemetry");
+  return {
+    ...actual,
+    environmentPresentations: {
+      ...actual.environmentPresentations,
+      serverConfigsAtom: Atom.make(new Map([["local", { environment: { label: "Local" } }]])),
+      presentationsAtom: Atom.make(new Map([["local", { connection: { phase: "connected" } }]])),
+    },
+    environmentHostPressureAtom: Atom.make(
+      new Map([["local", { ...CALM_HOST_PRESSURE, memory: "severe" }]]),
+    ),
+  };
+});
 vi.mock("./useUpdateEverything", async () => {
   const { useSyncExternalStore } = await import("react");
   return {
@@ -217,8 +235,8 @@ describe("SidebarUpdatePill install", () => {
 
 describe("SidebarChromeFooter at the narrowest sidebar", () => {
   it.each([
-    ["one update button", "up-to-date", 5],
-    ["the manual update notice and Update everything", "manual", 6],
+    ["one update button", "up-to-date", 7],
+    ["the manual update notice and Update everything", "manual", 8],
   ] as const)("keeps every button inside with %s", async (_, status, count) => {
     await page.viewport(1280, 800);
     setup({ ...nightlyUpdate([]), status }, { hasUpdates: true });
@@ -231,10 +249,21 @@ describe("SidebarChromeFooter at the narrowest sidebar", () => {
     );
     const last = screen.getByRole("button", { name: "Update everything" });
     await expect.element(last).toBeVisible();
-    const footer = last.element().closest('[data-sidebar="footer"]')!;
-    expect(footer.querySelectorAll("button")).toHaveLength(count);
-    expect(last.element().getBoundingClientRect().right).toBeLessThanOrEqual(
-      footer.getBoundingClientRect().right,
-    );
+    const menu = last.element().closest('[data-sidebar="menu"]')!;
+    await expect.element(screen.getByRole("button", { name: "Extras" })).toBeVisible();
+    expect(menu.querySelector("[data-host-pressure]")).not.toBeNull();
+    const buttons = menu.querySelectorAll("button");
+    expect(buttons).toHaveLength(count);
+    const bounds = menu.getBoundingClientRect();
+    let previousRight = bounds.left;
+    for (const button of buttons) {
+      const rect = button.getBoundingClientRect();
+      expect(rect.left).toBeGreaterThanOrEqual(previousRight);
+      expect(rect.right).toBeLessThanOrEqual(bounds.right);
+      expect(rect.width).toBeGreaterThanOrEqual(
+        button.querySelector("svg")!.getBoundingClientRect().width,
+      );
+      previousRight = rect.right;
+    }
   });
 });

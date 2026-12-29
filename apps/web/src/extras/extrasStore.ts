@@ -2,73 +2,129 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
-/** One entry per feature. The switch list, the defaults and the `data-x-*` flags all read this. */
-export const EXTRAS = [
+export const EXTRA_GROUPS = [
   {
-    id: "reasoning",
-    label: "Separate reasoning",
-    hint: "Change effort and speed beside the model picker.",
+    id: "focus",
+    title: "Focus",
+    summary: "Evening mode, side panels, questions",
+    items: [
+      {
+        id: "evening",
+        label: "Evening mode",
+        hint: "Dim work threads after hours and warm the page at 9 pm.",
+      },
+      {
+        id: "quiet",
+        label: "Dim panels while typing",
+        hint: "Quiet margins dims both side panels while you write.",
+      },
+      {
+        id: "onecall",
+        label: "Focus on one question",
+        hint: "One call at a time keeps the next question sharp.",
+      },
+    ],
   },
   {
-    id: "compact",
-    label: "Compact composer",
-    hint: "Keep attachments beside the prompt and controls in a slim footer.",
+    id: "layout",
+    title: "Composer & layout",
+    summary: "Composer, reasoning, sidebar, tray",
+    items: [
+      {
+        id: "compact",
+        label: "Compact composer",
+        hint: "Keep attachments beside the prompt and controls in a slim footer.",
+      },
+      {
+        id: "reasoning",
+        label: "Separate effort & speed",
+        hint: "Show reasoning controls beside the model picker.",
+      },
+      {
+        id: "inbox",
+        label: "Compact sidebar",
+        hint: "Show the thread title and project icon above the project name.",
+      },
+      {
+        id: "workspace",
+        label: "Workspace tray",
+        hint: "Show usage limits and context with workspace actions.",
+      },
+    ],
   },
   {
-    id: "inbox",
-    label: "Compact sidebar",
-    hint: "Title and project icon first, project name below.",
+    id: "threads",
+    title: "Threads",
+    summary: "Tether, Story spine, Kilim",
+    items: [
+      {
+        id: "tether",
+        label: "Return to a thread",
+        name: "Tether",
+        hint: "Show a link back to the thread you left.",
+      },
+      {
+        id: "spine",
+        label: "Jump to key moments",
+        name: "Story spine",
+        hint: "Jump to turning points in a long thread.",
+      },
+      {
+        id: "kilim",
+        label: "Weave finished threads",
+        name: "Kilim",
+        hint: "Weave a weekly pattern in the sidebar.",
+      },
+    ],
   },
   {
-    id: "workspace",
-    label: "Workspace tray",
-    hint: "Show limits and context alongside the existing workspace actions.",
+    id: "images",
+    title: "Images",
+    summary: "Fold generated images, slide to compare",
+    items: [
+      {
+        id: "generatedImages",
+        label: "Fold generated images",
+        hint: "Group images Codex adds after the closing boxes.",
+      },
+      { id: "compare", label: "Slide to compare", hint: "Drag between before and after images." },
+    ],
   },
-  {
-    id: "evening",
-    label: "Evening mode",
-    hint: "Work threads fade after work, warm paper at 9 pm",
-  },
-  { id: "kilim", label: "Kilim", hint: "Finished threads weave a cloth in the sidebar" },
-  { id: "tether", label: "Tether", hint: "A way back to the thread you drifted from" },
-  { id: "spine", label: "Story spine", hint: "The turning points of a long thread" },
-  { id: "quiet", label: "Quiet margins", hint: "Both sides fade while you write" },
-  { id: "onecall", label: "One call at a time", hint: "Only the next question stays sharp" },
-  {
-    id: "generatedImages",
-    label: "Fold generated images",
-    hint: "Group images Codex adds after the closing boxes.",
-  },
-  { id: "compare", label: "Slide to compare", hint: "Drag between before and after images" },
 ] as const;
 
-export type ExtraId = (typeof EXTRAS)[number]["id"];
+export type Extra = (typeof EXTRA_GROUPS)[number]["items"][number];
+export const EXTRAS = EXTRA_GROUPS.flatMap<Extra>((group) => group.items);
+export type ExtraId = Extra["id"];
 /** `off` rests work threads all day; `late` holds evening mode back until the next morning. */
 export type TodayMode = "auto" | "off" | "late";
 
 interface ExtrasState {
+  readonly enabled: boolean;
   readonly on: Readonly<Record<ExtraId, boolean>>;
   readonly fadeHour: number;
   readonly today: { readonly day: string; readonly mode: TodayMode };
   readonly setOn: (id: ExtraId, value: boolean) => void;
-  readonly setAll: (value: boolean) => void;
+  readonly setEnabled: (value: boolean) => void;
   readonly setFadeHour: (hour: number) => void;
   readonly setToday: (day: string, mode: TodayMode) => void;
 }
 
-const all = (value: boolean) =>
-  Object.fromEntries(EXTRAS.map((extra) => [extra.id, value])) as Record<ExtraId, boolean>;
+const defaults = Object.fromEntries(EXTRAS.map((extra) => [extra.id, true])) as Record<
+  ExtraId,
+  boolean
+>;
 
 const STORAGE_KEY = "t3-extras:v1";
 
 export const useExtras = create<ExtrasState>()(
   persist(
     (set) => ({
-      on: all(true),
+      enabled: true,
+      on: defaults,
       fadeHour: 16,
       today: { day: "", mode: "auto" },
       setOn: (id, value) => set((state) => ({ on: { ...state.on, [id]: value } })),
-      setAll: (value) => set({ on: all(value) }),
+      setEnabled: (enabled) => set({ enabled }),
       setFadeHour: (fadeHour) => set({ fadeHour }),
       setToday: (day, mode) => set({ today: { day, mode } }),
     }),
@@ -83,14 +139,17 @@ export const useExtras = create<ExtrasState>()(
   ),
 );
 
-export const useExtraOn = (id: ExtraId) => useExtras((state) => state.on[id]);
+const isExtraOn = (state: ExtrasState, id: ExtraId) => state.enabled && state.on[id];
+
+export const useExtraOn = (id: ExtraId) => useExtras((state) => isExtraOn(state, id));
 
 /** Mirrors the switches onto <html>, where extras.css reads them, and follows other windows. */
 export function startExtrasFlags(): () => void {
   const root = document.documentElement;
   const apply = () => {
+    const state = useExtras.getState();
     for (const { id } of EXTRAS) {
-      root.toggleAttribute(`data-x-${id}`, useExtras.getState().on[id]);
+      root.toggleAttribute(`data-x-${id}`, isExtraOn(state, id));
     }
   };
   const onStorage = (event: StorageEvent) => {

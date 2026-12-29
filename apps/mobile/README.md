@@ -138,7 +138,9 @@ Run static checks for mobile native code:
 node ../../scripts/mobile-native-static-check.ts
 ```
 
-The native lint task runs SwiftLint for Swift plus ktlint and detekt for Kotlin. Missing native tools are reported as warnings and skipped locally. CI installs the default toolset from `apps/mobile/Brewfile` before running the native checks.
+From `apps/mobile`, run `brew bundle install --file Brewfile` to install the local tools. If SwiftLint is missing, the task warns and skips Swift checks. Kotlin checks require both ktlint and detekt.
+
+[Extras CI](../../.github/workflows/ci.yml) uses the macOS runner’s SwiftLint and Java. It downloads pinned versions of ktlint and detekt and verifies their checksums.
 
 ## EAS Builds
 
