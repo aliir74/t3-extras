@@ -35,7 +35,7 @@ const icons = {
 
 export function ExtrasMenu() {
   return (
-    <SidebarMenuItem className="shrink-0">
+    <SidebarMenuItem className="min-w-0 *:max-w-full">
       <Popover>
         <PopoverTrigger render={<SidebarMenuButton aria-label="Extras" size="icon" />}>
           <WandIcon />
