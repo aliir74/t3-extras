@@ -782,7 +782,7 @@ jobs:
     name: Mobile Native Static Analysis
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.mobile_native != 'false' }}
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     timeout-minutes: 30
     steps:
       - name: Checkout
@@ -802,8 +802,25 @@ jobs:
             args:
               - --filter=@t3tools/scripts...
 
+      # The Intel image includes SwiftLint and Java. Homebrew no longer builds Intel JDK bottles.
       - name: Install mobile native static analysis tools
-        run: brew bundle install --file apps/mobile/Brewfile
+        working-directory: ${{ runner.temp }}
+        run: |
+          swiftlint version
+          java -version
+          curl -fsSL --retry 3 https://github.com/ktlint/ktlint/releases/download/2.0.0/ktlint-2.0.0.zip -o ktlint.zip
+          curl -fsSL --retry 3 https://github.com/detekt/detekt/releases/download/v1.23.8/detekt-cli-1.23.8-all.jar -o detekt.jar
+          shasum -a 256 -c <<'EOF'
+          e3d007d6140127f5323a9c8ddc619ce95ababab3868f87998371cef75ee3b1f6  ktlint.zip
+          2ce2ff952e150baf28a29cda70a363b0340b3e81a55f43e51ec5edffc3d066c1  detekt.jar
+          EOF
+          unzip -q ktlint.zip
+          cat > ktlint-2.0.0/bin/detekt <<'EOF'
+          #!/bin/sh
+          exec java -jar "$RUNNER_TEMP/detekt.jar" "$@"
+          EOF
+          chmod +x ktlint-2.0.0/bin/{ktlint,detekt}
+          echo "$RUNNER_TEMP/ktlint-2.0.0/bin" >> "$GITHUB_PATH"
 
       - name: Lint mobile native sources
         run: vp run lint:mobile
