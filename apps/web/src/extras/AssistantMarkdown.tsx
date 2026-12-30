@@ -14,7 +14,7 @@ export function AssistantMarkdown(props: ComponentProps<typeof ChatMarkdown>) {
   const text = !enabled && group ? [body, group.images].filter(Boolean).join("\n\n") : body;
   return (
     <>
-      <ChatMarkdown {...props} text={text} />
+      {text || !group ? <ChatMarkdown {...props} text={text} /> : null}
       {enabled && group && (
         <GeneratedImages
           key={props.streamingId}

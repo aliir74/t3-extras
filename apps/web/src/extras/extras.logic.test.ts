@@ -1,3 +1,4 @@
+import { deriveMessagesTimelineRows } from "../components/chat/MessagesTimeline.logic";
 import { MessageId, RunId } from "@t3tools/contracts/baseSchemas";
 import type { TimelineEntry } from "../session-logic";
 import { streamingBody, withClosingStatus } from "./statusBars.logic";
@@ -235,7 +236,9 @@ describe("Closing status alerts", () => {
     entries: readonly TimelineEntry[],
     runs: Parameters<typeof withClosingStatus>[1] = completed,
   ) =>
-    withClosingStatus(entries, runs).flatMap((e) => (e.kind === "message" ? [e.message.text] : []));
+    withClosingStatus(entries, runs).entries.flatMap((e) =>
+      e.kind === "message" ? [e.message.text] : [],
+    );
   it("holds completed replies through checks, retries and reconnection until only run status changes", () => {
     const entries = [first, hook, panel, answer("2", "History added.\n\n" + bars)];
     for (const status of [
@@ -322,13 +325,15 @@ describe("Closing status alerts", () => {
     expect(texts([answer("1", bars + "\n\n" + images)], [])).toEqual([images]);
     const marker = "~~no-visual: internal only~~";
     expect(texts([answer("1", bars + "\n\n" + marker)])).toEqual([marker + "\n\n" + bars]);
+    const [normalized] = texts([answer("image", [bars, marker, images].join("\n\n"))]);
+    expect(splitGeneratedImages(normalized!)?.images).toBe(images);
     const only = answer("file", bars);
     if (only.kind !== "message") throw new Error("Expected a reply");
     const attached = {
       ...only,
       message: { ...only.message, attachments: [{ id: "file" } as never] },
     };
-    expect(withClosingStatus([attached], [])[0]).toMatchObject({
+    expect(withClosingStatus([attached], []).entries[0]).toMatchObject({
       message: { text: "", attachments: [{ id: "file" }] },
     });
   });
@@ -336,8 +341,22 @@ describe("Closing status alerts", () => {
     const entries = [first, hook, panel];
     expect(texts(entries, [{ id: runId, status: "running" }])).toEqual(["The review is ready."]);
     const result = withClosingStatus(entries, completed);
-    expect(result.slice(0, 3)).toEqual([answer("1", "The review is ready."), hook, panel]);
-    expect(result[3]).toMatchObject({ kind: "message", message: { text: bars } });
+    expect(result.entries).toEqual([answer("1", "The review is ready."), hook, panel]);
+    expect(result.footers?.get(panel.id)).toBe(bars);
+    const rows = deriveMessagesTimelineRows({
+      timelineEntries: result.entries,
+      isWorking: false,
+      turnDiffSummaries: [],
+      supportsConversationRollback: false,
+    });
+    expect(rows.filter((row) => row.kind === "message")).toMatchObject([
+      {
+        id: first.id,
+        showAssistantMeta: true,
+        projectedItem: { item: { type: "assistant_message" } },
+      },
+    ]);
+    expect(rows.some((row) => row.kind === "html-render" && row.id === panel.id)).toBe(true);
   });
   it("moves the bars to the end of older prose-only corrections, retaining verification", () => {
     const marker = "~~no-visual: internal only~~";
@@ -374,7 +393,7 @@ describe("Closing status alerts", () => {
       signed,
       example,
     ]);
-    expect(withClosingStatus([first], completed)[0]).toBe(first);
+    expect(withClosingStatus([first], completed).entries[0]).toBe(first);
     expect(texts([answer("1", open.replaceAll("\n", "\r\n"))], [])).toEqual([]);
   });
 });

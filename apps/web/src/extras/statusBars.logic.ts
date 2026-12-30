@@ -1,4 +1,4 @@
-import { MessageId, type RunId } from "@t3tools/contracts/baseSchemas";
+import type { RunId } from "@t3tools/contracts/baseSchemas";
 import type { OrchestrationV2Run } from "@t3tools/contracts/orchestrationV2";
 import type { TimelineEntry } from "../session-logic";
 import { splitGeneratedImages } from "./generatedImages.logic";
@@ -67,6 +67,8 @@ export function splitStatus(text: string, streaming = false) {
   return {
     body: join(before, marker, generated?.images ?? ""),
     marker,
+    images: generated?.images,
+    prose: join(before, marker),
     bars: parts.slice(start).join("\n\n"),
   };
 }
@@ -75,6 +77,7 @@ function eligible(item: Answer["projectedItem"]) {
   return (
     item?.visibility !== "inherited" &&
     item?.item.type === "assistant_message" &&
+    item.item.runId !== null &&
     item.item.delivery !== "async"
   );
 }
@@ -97,11 +100,11 @@ function statusFor(answer: Answer) {
 export function withClosingStatus(
   entries: readonly TimelineEntry[],
   runs: Runs,
-): readonly TimelineEntry[] {
+): { entries: readonly TimelineEntry[]; footers: ReadonlyMap<string, string> | null } {
   const completed = new Set(runs.filter((run) => run.status === "completed").map((run) => run.id));
   const pending = new Map<RunId, { source: Answer; target: Answer; panel?: TimelineEntry }>();
   let edits: Map<TimelineEntry, TimelineEntry | null> | undefined;
-  const inserts = new Map<TimelineEntry, Answer>();
+  let footers: Map<string, string> | null = null;
   function replace(answer: Answer, text: string) {
     if (answer.message.text === text) return;
     edits ??= new Map();
@@ -124,24 +127,11 @@ export function withClosingStatus(
         continue;
       const status = statusFor(source)!;
       if (panel) {
-        // A correction can end with a render and no further assistant text.
-        const messageId = MessageId.make(source.id + ":closing-status");
-        inserts.set(panel, {
-          id: messageId,
-          kind: "message",
-          createdAt: panel.createdAt,
-          message: {
-            id: messageId,
-            runId: id,
-            role: "assistant",
-            streaming: false,
-            createdAt: panel.createdAt,
-            updatedAt: panel.createdAt,
-            text: status.bars,
-          },
-        });
+        // A synthetic assistant message would take over the real reply's fold and controls.
+        footers ??= new Map();
+        footers.set(panel.id, status.bars);
       } else if (target === source) {
-        if (status.marker) replace(source, join(status.body, status.bars));
+        if (status.marker) replace(source, join(status.prose, status.bars, status.images ?? ""));
         else edits?.delete(source);
       } else {
         replace(target, join(target.message.text.trimEnd(), status.bars));
@@ -182,13 +172,11 @@ export function withClosingStatus(
     }
   }
   release();
-  if (!edits?.size && !inserts.size) return entries;
+  if (!edits?.size) return { entries, footers };
   const result: TimelineEntry[] = [];
   for (const entry of entries) {
     const next = edits?.get(entry);
     if (next !== null) result.push(next ?? entry);
-    const footer = inserts.get(entry);
-    if (footer) result.push(footer);
   }
-  return result;
+  return { entries: result, footers };
 }

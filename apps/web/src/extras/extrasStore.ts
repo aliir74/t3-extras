@@ -6,7 +6,7 @@ export const EXTRA_GROUPS = [
   {
     id: "focus",
     title: "Focus",
-    summary: "Evening mode, side panels, questions",
+    summary: "Evening mode, side panels, status bars, questions",
     items: [
       {
         id: "evening",

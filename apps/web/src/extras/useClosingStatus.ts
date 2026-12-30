@@ -1,6 +1,8 @@
-import { useState } from "react";
+import { createContext, useState } from "react";
 import { useExtraOn } from "./extrasStore";
 import { withClosingStatus } from "./statusBars.logic";
+
+export const PanelFooters = createContext<ReadonlyMap<string, string> | null>(null);
 
 function createProjector() {
   let previous: Parameters<typeof withClosingStatus> | undefined;
@@ -14,7 +16,12 @@ function createProjector() {
   };
 }
 
-export function useClosingStatus(...input: Parameters<typeof withClosingStatus>) {
+export function useClosingStatus(
+  syncing: boolean | undefined,
+  ...input: Parameters<typeof withClosingStatus>
+) {
   const [project] = useState(createProjector);
-  return useExtraOn("statusBars") ? project(...input) : input[0];
+  return useExtraOn("statusBars") && !(syncing && !input[1].length)
+    ? project(...input)
+    : { entries: input[0], footers: null };
 }
