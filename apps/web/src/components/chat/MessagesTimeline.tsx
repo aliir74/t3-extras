@@ -2245,7 +2245,9 @@ function PanelFooter({ id }: { id: string }) {
   const text = useContext(PanelFooters)?.get(id);
   const ctx = useContext(TimelineRowCtx);
   return text ? (
-    <ChatMarkdown text={text} cwd={ctx.markdownCwd} threadRef={ctx.threadRef ?? undefined} />
+    <div className="mt-2 px-1" data-thread-find-text="true">
+      <ChatMarkdown text={text} cwd={ctx.markdownCwd} threadRef={ctx.threadRef ?? undefined} />
+    </div>
   ) : null;
 }
 

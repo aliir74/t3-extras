@@ -277,6 +277,10 @@ describe("Closing status alerts", () => {
       expect(texts([entry])).toEqual([body]);
     }
   });
+  it("leaves streamed alerts visible without a run to release them", () => {
+    const runless = { item: { type: "assistant_message", runId: null } } as never;
+    expect(streamingBody(bars, runless)).toBe(bars);
+  });
   it("keeps inherited replies visible when the parent run is absent", () => {
     if (first.kind !== "message" || !first.projectedItem) throw new Error("Expected a reply");
     const inherited = {
