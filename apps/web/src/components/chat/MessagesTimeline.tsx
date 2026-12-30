@@ -1,3 +1,4 @@
+import { useClosingStatus } from "../../extras/useClosingStatus";
 import type { ProviderMentionSkill } from "@t3tools/client-runtime/providerSkills";
 import { readAloudController } from "../../speech/readAloud";
 import { setReadAloudRevealer } from "../../speech/readAloudHighlight";
@@ -131,7 +132,7 @@ import { useOpenPrLink } from "~/lib/openPullRequestLink";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { cn } from "~/lib/utils";
 import { type TimestampFormat } from "@t3tools/contracts/settings";
-import { type HandoffTimelineRun } from "./V2LifecycleRow";
+import type { OrchestrationV2Run } from "@t3tools/contracts/orchestrationV2";
 import { TimelineSystemDivider } from "./TimelineSystemDivider";
 
 import { TimelineMinimap } from "./TimelineMinimap";
@@ -368,7 +369,7 @@ interface MessagesTimelineProps {
   timestampFormat: TimestampFormat;
   workspaceRoot: string | undefined;
   skills?: ReadonlyArray<ProviderMentionSkill>;
-  runs: ReadonlyArray<HandoffTimelineRun>;
+  runs: ReadonlyArray<OrchestrationV2Run>;
   anchorMessageId: MessageId | null;
   onAnchorReady: (messageId: MessageId, anchorIndex: number) => void;
   onAnchorSizeChanged: (messageId: MessageId, size: number) => void;
@@ -399,6 +400,7 @@ export interface TimelineTurnNavigation {
 }
 
 export function MessagesTimeline(props: MessagesTimelineProps) {
+  const timelineEntries = useClosingStatus(props.timelineEntries, props.runs);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Speech follows the displayed thread rather than the lifetime of virtualized message rows.
   useEffect(
     () => () => {
@@ -414,6 +416,7 @@ export function MessagesTimeline(props: MessagesTimelineProps) {
       <ConversationTimeline
         {...props}
         {...find}
+        timelineEntries={timelineEntries}
         liveFollowEnabled={!findOpen && props.liveFollowEnabled}
       />
     </McpServerIconsProvider>

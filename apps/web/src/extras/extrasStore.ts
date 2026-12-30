@@ -19,6 +19,11 @@ export const EXTRA_GROUPS = [
         hint: "Quiet margins dims both side panels while you write.",
       },
       {
+        id: "statusBars",
+        label: "Keep status bars last",
+        hint: "Hold status bars until the run completes, across all agents.",
+      },
+      {
         id: "onecall",
         label: "Focus on one question",
         hint: "One call at a time keeps the next question sharp.",

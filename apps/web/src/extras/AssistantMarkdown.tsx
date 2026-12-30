@@ -3,14 +3,19 @@ import { useState, type ComponentProps } from "react";
 import ChatMarkdown from "../components/ChatMarkdown";
 import { useExtraOn } from "./extrasStore";
 import { splitGeneratedImages } from "./generatedImages.logic";
+import { splitStatus } from "./statusBars.logic";
 
 export function AssistantMarkdown(props: ComponentProps<typeof ChatMarkdown>) {
   const enabled = useExtraOn("generatedImages");
-  const group = enabled && !props.isStreaming ? splitGeneratedImages(props.text) : null;
+  const last = useExtraOn("statusBars");
+  const group = (enabled || last) && !props.isStreaming ? splitGeneratedImages(props.text) : null;
+  const footer = last && group ? splitStatus(group.body) : null;
+  const body = footer?.body ?? group?.body ?? props.text;
+  const text = !enabled && group ? [body, group.images].filter(Boolean).join("\n\n") : body;
   return (
     <>
-      <ChatMarkdown {...props} text={group?.body ?? props.text} />
-      {group && (
+      <ChatMarkdown {...props} text={text} />
+      {enabled && group && (
         <GeneratedImages
           key={props.streamingId}
           count={group.count}
@@ -18,6 +23,7 @@ export function AssistantMarkdown(props: ComponentProps<typeof ChatMarkdown>) {
           props={props}
         />
       )}
+      {footer && <ChatMarkdown {...props} text={footer.bars} speechOffsets={false} />}
     </>
   );
 }
