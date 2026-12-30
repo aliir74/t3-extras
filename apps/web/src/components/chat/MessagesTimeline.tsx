@@ -1,3 +1,5 @@
+import ChatMarkdown from "../ChatMarkdown";
+import { PanelFooters, useClosingStatus } from "../../extras/useClosingStatus";
 import type { ProviderMentionSkill } from "@t3tools/client-runtime/providerSkills";
 import { readAloudController } from "../../speech/readAloud";
 import { setReadAloudRevealer } from "../../speech/readAloudHighlight";
@@ -131,7 +133,7 @@ import { useOpenPrLink } from "~/lib/openPullRequestLink";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { cn } from "~/lib/utils";
 import { type TimestampFormat } from "@t3tools/contracts/settings";
-import { type HandoffTimelineRun } from "./V2LifecycleRow";
+import type { OrchestrationV2Run } from "@t3tools/contracts/orchestrationV2";
 import { TimelineSystemDivider } from "./TimelineSystemDivider";
 
 import { TimelineMinimap } from "./TimelineMinimap";
@@ -368,7 +370,7 @@ interface MessagesTimelineProps {
   timestampFormat: TimestampFormat;
   workspaceRoot: string | undefined;
   skills?: ReadonlyArray<ProviderMentionSkill>;
-  runs: ReadonlyArray<HandoffTimelineRun>;
+  runs: ReadonlyArray<OrchestrationV2Run>;
   anchorMessageId: MessageId | null;
   onAnchorReady: (messageId: MessageId, anchorIndex: number) => void;
   onAnchorSizeChanged: (messageId: MessageId, size: number) => void;
@@ -399,6 +401,11 @@ export interface TimelineTurnNavigation {
 }
 
 export function MessagesTimeline(props: MessagesTimelineProps) {
+  const { entries: timelineEntries, footers } = useClosingStatus(
+    props.syncing,
+    props.timelineEntries,
+    props.runs,
+  );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Speech follows the displayed thread rather than the lifetime of virtualized message rows.
   useEffect(
     () => () => {
@@ -411,11 +418,14 @@ export function MessagesTimeline(props: MessagesTimelineProps) {
   const findOpen = find?.findOpen ?? props.findOpen;
   return (
     <McpServerIconsProvider environmentId={props.activeThreadEnvironmentId}>
-      <ConversationTimeline
-        {...props}
-        {...find}
-        liveFollowEnabled={!findOpen && props.liveFollowEnabled}
-      />
+      <PanelFooters value={footers}>
+        <ConversationTimeline
+          {...props}
+          {...find}
+          timelineEntries={timelineEntries}
+          liveFollowEnabled={!findOpen && props.liveFollowEnabled}
+        />
+      </PanelFooters>
     </McpServerIconsProvider>
   );
 }
@@ -2221,12 +2231,25 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
       {row.kind === "home-widget" ? <HomeWidgetTimelineRow /> : null}
       {row.kind === "viewed-images" ? <ViewedImagesTimelineRow row={row} /> : null}
       {row.kind === "mcp-app" ? <McpAppTimelineRow row={row} /> : null}
+      {row.kind === "html-render" || row.kind === "mcp-app" || row.kind === "home-widget" ? (
+        <PanelFooter id={row.id} />
+      ) : null}
       {row.kind === "working" ? <WorkingTimelineRow row={row} /> : null}
       {row.kind === "worktree-setup" ? <WorktreeSetupTimelineRow row={row} /> : null}
       {row.kind === "event" ? <V2EventTimelineRow row={row} /> : null}
     </div>
   );
 });
+
+function PanelFooter({ id }: { id: string }) {
+  const text = useContext(PanelFooters)?.get(id);
+  const ctx = useContext(TimelineRowCtx);
+  return text ? (
+    <div className="mt-2 px-1" data-thread-find-text="true">
+      <ChatMarkdown text={text} cwd={ctx.markdownCwd} threadRef={ctx.threadRef ?? undefined} />
+    </div>
+  ) : null;
+}
 
 function WorktreeSetupTimelineRow({
   row,

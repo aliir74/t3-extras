@@ -6,7 +6,7 @@ export const EXTRA_GROUPS = [
   {
     id: "focus",
     title: "Focus",
-    summary: "Evening mode, side panels, questions",
+    summary: "Evening mode, side panels, status bars, questions",
     items: [
       {
         id: "evening",
@@ -17,6 +17,11 @@ export const EXTRA_GROUPS = [
         id: "quiet",
         label: "Dim panels while typing",
         hint: "Quiet margins dims both side panels while you write.",
+      },
+      {
+        id: "statusBars",
+        label: "Keep status bars last",
+        hint: "Hold status bars until the run completes, across all agents.",
       },
       {
         id: "onecall",

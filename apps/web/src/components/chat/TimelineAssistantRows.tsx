@@ -17,6 +17,8 @@ import { T, useGT, useMessages } from "gt-react";
 import { use, useRef, useState } from "react";
 import { type ChatMessage } from "../../types";
 import ChatMarkdown from "../ChatMarkdown";
+import { useExtraOn } from "../../extras/extrasStore";
+import { streamingBody } from "../../extras/statusBars.logic";
 import { AssistantMarkdown } from "../../extras/AssistantMarkdown";
 import { GitForkIcon, LayoutGridIcon, ReplyIcon } from "lucide-react";
 import { captureAssistantMessageOpening } from "~/lib/assistantTextSelection";
@@ -47,7 +49,11 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
     row.message.streaming ? ctx.threadRef : null,
     row.projectedItem?.item.id,
   );
-  const text = liveText ?? row.message.text;
+  const hold = useExtraOn("statusBars");
+  const text =
+    hold && liveText !== null
+      ? streamingBody(liveText, row.projectedItem)
+      : (liveText ?? row.message.text);
   const readAloudId = `${ctx.routeThreadKey}:${row.message.id}`;
   const emptyResponse = !row.message.streaming && text.trim().length === 0;
   const messageText = emptyResponse && !row.suppressEmptyResponse ? gt`(empty response)` : text;

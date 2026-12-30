@@ -1,3 +1,7 @@
+import { deriveMessagesTimelineRows } from "../components/chat/MessagesTimeline.logic";
+import { MessageId, RunId } from "@t3tools/contracts/baseSchemas";
+import type { TimelineEntry } from "../session-logic";
+import { streamingBody, withClosingStatus } from "./statusBars.logic";
 import { appendGeneratedImageEmbeds } from "@t3tools/shared/generatedImageMarkdown";
 import { splitGeneratedImages } from "./generatedImages.logic";
 import { describe, expect, it } from "vite-plus/test";
@@ -180,5 +184,220 @@ describe("Codex images after closing alerts", () => {
     images + "\n\n" + done,
   ])("leaves deliberate output alone (%#)", (reply) => {
     expect(splitGeneratedImages(reply)).toBeNull();
+  });
+});
+
+describe("Closing status alerts", () => {
+  const runId = RunId.make("review");
+  const createdAt = "2025-01-01T00:00:00.000Z";
+  const ask = "> [!WARNING]\n> **Needs your yes**\n> - Continue?";
+  const open = "> [!NOTE]\n> **Open**\n> - 🟡 **Review**";
+  const bars = ask + "\n\n" + open;
+  const answer = (id: string, text: string, run = runId, streaming = false): TimelineEntry => ({
+    kind: "message",
+    id,
+    createdAt,
+    projectedItem: {
+      item: { type: "assistant_message", phase: "final_answer", status: "completed" },
+    } as never,
+    message: {
+      id: MessageId.make(id),
+      createdAt,
+      updatedAt: createdAt,
+      role: "assistant",
+      runId: run,
+      text,
+      streaming,
+    },
+  });
+  const hook: TimelineEntry = {
+    kind: "work",
+    id: "stop",
+    createdAt,
+    entry: {
+      id: "stop",
+      runId,
+      createdAt,
+      tone: "info",
+      itemType: "notification",
+      label: "Check requested a revision",
+    },
+  };
+  const panel: TimelineEntry = {
+    kind: "html-render",
+    id: "panel",
+    createdAt,
+    runId,
+    htmlRender: {} as never,
+  };
+  const first = answer("1", "The review is ready.\n\n" + bars);
+  const completed = [{ id: runId, status: "completed" }] as const;
+  const texts = (
+    entries: readonly TimelineEntry[],
+    runs: Parameters<typeof withClosingStatus>[1] = completed,
+  ) =>
+    withClosingStatus(entries, runs).entries.flatMap((e) =>
+      e.kind === "message" ? [e.message.text] : [],
+    );
+  it("holds completed replies through checks, retries and reconnection until only run status changes", () => {
+    const entries = [first, hook, panel, answer("2", "History added.\n\n" + bars)];
+    for (const status of [
+      "preparing",
+      "queued",
+      "starting",
+      "running",
+      "waiting",
+      "interrupted",
+      "failed",
+      "cancelled",
+      "rolled_back",
+    ] as const) {
+      expect(texts(entries, [{ id: runId, status }])).toEqual([
+        "The review is ready.",
+        "History added.",
+      ]);
+    }
+    expect(texts(entries, [])).toEqual(["The review is ready.", "History added."]);
+    expect(texts(entries)).toEqual(["The review is ready.", "History added.\n\n" + bars]);
+    expect(first).toEqual(answer("1", "The review is ready.\n\n" + bars));
+  });
+  it("protects every streamed prefix on both the timeline and the direct delta path", () => {
+    const body = "Draft is ready.";
+    const all = [
+      bars,
+      "> [!CAUTION]\n> **Went wrong**\n> - Error",
+      "> [!IMPORTANT]\n> **Your call**\n> 1. Decide?",
+      "> [!TIP]\n> **Done**\n> - Yes",
+    ].join("\n\n");
+    for (let n = 1; n <= all.length; n++) {
+      const text = body + "\n\n" + all.slice(0, n);
+      const entry = answer("one", text, runId, true);
+      if (entry.kind !== "message") throw new Error("Expected a reply");
+      expect(streamingBody(text, entry.projectedItem)).toBe(body);
+      expect(texts([entry])).toEqual([body]);
+    }
+  });
+  it("leaves streamed alerts visible without a run to release them", () => {
+    const runless = { item: { type: "assistant_message", runId: null } } as never;
+    expect(streamingBody(bars, runless)).toBe(bars);
+  });
+  it("keeps inherited replies visible when the parent run is absent", () => {
+    if (first.kind !== "message" || !first.projectedItem) throw new Error("Expected a reply");
+    const inherited = {
+      ...first,
+      projectedItem: { ...first.projectedItem, visibility: "inherited" as const },
+    };
+    expect(texts([inherited], [])).toEqual([first.message.text]);
+  });
+  it("keeps only the latest alerts across a steer in the same run", () => {
+    const steer = {
+      kind: "message",
+      message: { role: "user", inputIntent: "steer", runId, text: "Revise" },
+    } as TimelineEntry;
+    expect(texts([first, steer, answer("2", "Revised.\n\n" + open)])).toEqual([
+      "The review is ready.",
+      "Revise",
+      "Revised.\n\n" + open,
+    ]);
+  });
+  it("holds alerts while a trailing verification line streams", () => {
+    const marker = "~~no-visual: test only~~";
+    if (first.kind !== "message") throw new Error("Expected a reply");
+    for (let i = 1; i <= marker.length; i++) {
+      expect(
+        streamingBody(first.message.text + "\n\n" + marker.slice(0, i), first.projectedItem),
+      ).not.toContain("[!WARNING]");
+    }
+  });
+  it("works with any provider phase and no hook notice, including multiple corrections", () => {
+    const done = "> [!TIP]\n> **Done**\n> - ✅ **Review**";
+    for (const phase of [undefined, "commentary", "final_answer"]) {
+      const last = {
+        ...answer("3", done),
+        projectedItem: { item: { type: "assistant_message", phase, status: "completed" } } as never,
+      };
+      expect(texts([first, panel, answer("2", bars), last])).toEqual([
+        "The review is ready.",
+        done,
+      ]);
+    }
+  });
+  it("holds bars before generated images, preserves attachments and normalizes old verification lines", () => {
+    const images = appendGeneratedImageEmbeds("", [
+      "/Users/demo/.codex/generated_images/session/exec-1.png",
+    ]);
+    expect(texts([answer("1", bars + "\n\n" + images)], [])).toEqual([images]);
+    const marker = "~~no-visual: internal only~~";
+    expect(texts([answer("1", bars + "\n\n" + marker)])).toEqual([marker + "\n\n" + bars]);
+    const [normalized] = texts([answer("image", [bars, marker, images].join("\n\n"))]);
+    expect(splitGeneratedImages(normalized!)?.images).toBe(images);
+    const only = answer("file", bars);
+    if (only.kind !== "message") throw new Error("Expected a reply");
+    const attached = {
+      ...only,
+      message: { ...only.message, attachments: [{ id: "file" } as never] },
+    };
+    expect(withClosingStatus([attached], []).entries[0]).toMatchObject({
+      message: { text: "", attachments: [{ id: "file" }] },
+    });
+  });
+  it("keeps a panel above the status when it is the entire correction", () => {
+    const entries = [first, hook, panel];
+    expect(texts(entries, [{ id: runId, status: "running" }])).toEqual(["The review is ready."]);
+    const result = withClosingStatus(entries, completed);
+    expect(result.entries).toEqual([answer("1", "The review is ready."), hook, panel]);
+    expect(result.footers?.get(panel.id)).toBe(bars);
+    const rows = deriveMessagesTimelineRows({
+      timelineEntries: result.entries,
+      isWorking: false,
+      turnDiffSummaries: [],
+      supportsConversationRollback: false,
+    });
+    expect(rows.filter((row) => row.kind === "message")).toMatchObject([
+      {
+        id: first.id,
+        showAssistantMeta: true,
+        projectedItem: { item: { type: "assistant_message" } },
+      },
+    ]);
+    expect(rows.some((row) => row.kind === "html-render" && row.id === panel.id)).toBe(true);
+  });
+  it("moves the bars to the end of older prose-only corrections, retaining verification", () => {
+    const marker = "~~no-visual: internal only~~";
+    expect(texts([answer("1", bars + "\n\n" + marker), hook, answer("2", "Updated.")])).toEqual([
+      marker,
+      "Updated.\n\n" + bars,
+    ]);
+    expect(texts([first, hook, panel, answer("last", "History added.")])).toEqual([
+      "The review is ready.",
+      "History added.\n\n" + bars,
+    ]);
+  });
+  it("isolates interleaved runs, user boundaries, async deliveries, signed notes and fenced examples", () => {
+    const other = RunId.make("other");
+    const asyncReply = {
+      ...answer("async", bars),
+      projectedItem: { item: { type: "assistant_message", delivery: "async" } } as never,
+    };
+    const user = { kind: "message", message: { role: "user", text: "Change it" } } as TimelineEntry;
+    const signed = "> [!NOTE]\n> A note from the reviewer.";
+    const example = "```md\n\n" + open;
+    const entries = [
+      first,
+      asyncReply,
+      answer("2", bars, other),
+      user,
+      answer("3", signed),
+      answer("4", example, runId, true),
+    ];
+    expect(texts(entries)).toEqual([
+      "The review is ready.\n\n" + bars,
+      bars,
+      "Change it",
+      signed,
+      example,
+    ]);
+    expect(withClosingStatus([first], completed).entries[0]).toBe(first);
+    expect(texts([answer("1", open.replaceAll("\n", "\r\n"))], [])).toEqual([]);
   });
 });

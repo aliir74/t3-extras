@@ -2,20 +2,21 @@
 
 See the [setup and usage guide](../../../../README.md) for installation and examples. The wand opens `ExtrasMenu.tsx`. The switch list, saved preferences and root HTML attributes come from `extrasStore.ts`.
 
-| Switch                            | Source                                                          |
-| --------------------------------- | --------------------------------------------------------------- |
-| Weave finished threads (Kilim)    | `Kilim.tsx`, `kilim.logic.ts`, `kilimStore.ts`, `paintKilim.ts` |
-| Separate effort & speed           | `../components/chat/ComposerControlsBar.tsx`                    |
-| Compact composer                  | `../components/chat/ChatComposer.tsx`, `extras.css`             |
-| Compact sidebar                   | `../components/Sidebar.tsx`, `extras.css`                       |
-| Workspace tray                    | `../components/chat/ThreadDetailsPanel.tsx`, `extras.css`       |
-| Evening mode                      | `EveningMode.tsx`, `evening.logic.ts`, `useThreadKinds.ts`      |
-| Return to a thread (Tether)       | `Tether.tsx`, `tether.logic.ts`                                 |
-| Jump to key moments (Story spine) | `StorySpine.tsx`, `spine.logic.ts`                              |
-| Dim panels while typing           | `quietMargins.ts`, `extras.css`                                 |
-| Focus on one question             | `extras.css`                                                    |
-| Fold generated images             | `AssistantMarkdown.tsx`, `generatedImages.logic.ts`             |
-| Slide to compare                  | `SlideToCompare.tsx`, `compare.logic.ts`                        |
+| Switch                            | Source                                                                |
+| --------------------------------- | --------------------------------------------------------------------- |
+| Weave finished threads (Kilim)    | `Kilim.tsx`, `kilim.logic.ts`, `kilimStore.ts`, `paintKilim.ts`       |
+| Separate effort & speed           | `../components/chat/ComposerControlsBar.tsx`                          |
+| Compact composer                  | `../components/chat/ChatComposer.tsx`, `extras.css`                   |
+| Compact sidebar                   | `../components/Sidebar.tsx`, `extras.css`                             |
+| Workspace tray                    | `../components/chat/ThreadDetailsPanel.tsx`, `extras.css`             |
+| Evening mode                      | `EveningMode.tsx`, `evening.logic.ts`, `useThreadKinds.ts`            |
+| Return to a thread (Tether)       | `Tether.tsx`, `tether.logic.ts`                                       |
+| Jump to key moments (Story spine) | `StorySpine.tsx`, `spine.logic.ts`                                    |
+| Dim panels while typing           | `quietMargins.ts`, `extras.css`                                       |
+| Keep status bars last             | `statusBars.logic.ts`, `useClosingStatus.ts`, `AssistantMarkdown.tsx` |
+| Focus on one question             | `extras.css`                                                          |
+| Fold generated images             | `AssistantMarkdown.tsx`, `generatedImages.logic.ts`                   |
+| Slide to compare                  | `SlideToCompare.tsx`, `compare.logic.ts`                              |
 
 ## Add a switch
 

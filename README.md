@@ -1,6 +1,6 @@
 # T3 Extras
 
-An unofficial custom frontend for [T3 Code desktop](https://github.com/pingdotgg/t3code). It adds 12 switches for the sidebar, composer and chat, plus text citations in HTML previews. You keep your existing desktop app, agents and threads.
+An unofficial custom frontend for [T3 Code desktop](https://github.com/pingdotgg/t3code). It adds 13 switches for the sidebar, composer and chat, plus text citations in HTML previews. You keep your existing desktop app, agents and threads.
 
 This independent fork is not affiliated with, maintained by or endorsed by T3 Tools, Inc.
 
@@ -35,18 +35,19 @@ This revision is based on T3 Code Nightly `0.1.18-nightly.20261224.6733`. Check 
 
 2. Save any unsent drafts. In the desktop app, choose **View → Use Custom Frontend…**.
 3. Choose **Browse…** and select the **t3-extras/apps/web/dist** folder containing `index.html`. Choose **Trust and Use**. The window reloads.
-4. Open the **wand** at the bottom of the sidebar. All 12 switches start on. Open a section to change its switches. Your choices stay on this device.
+4. Open the **wand** at the bottom of the sidebar. All 13 switches start on. Open a section to change its switches. Your choices stay on this device.
 
 Keep the build folder in place. You can close the terminal after the build finishes.
 
 ## What the switches do
 
-**Focus** opens first. The other headings preview their settings. Hover over a switch for details. The switch beside **Extras** pauses all 12 features. Turn it back on to restore your choices.
+**Focus** opens first. The other headings preview their settings. Hover over a switch for details. The switch beside **Extras** pauses all 13 features. Turn it back on to restore your choices.
 
 | Section           | Switch                            | How to use it                                                                                                                                  |
 | ----------------- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | Focus             | Evening mode                      | Set when work threads dim. Choose **Day off** or **Working late** to override the schedule until 7 am. The theme warms at 9 pm on normal days. |
 | Focus             | Dim panels while typing           | Start typing to dim the side panels. Hover over a panel to bring it back.                                                                      |
+| Focus             | Keep status bars last             | Show the latest closing alerts once the run completes, even after a retry. Turn off to see them as they stream.                                |
 | Focus             | Focus on one question             | Focus on the first decision in a reply with Markdown alerts. Hover over the reply to reveal the rest at full brightness.                       |
 | Composer & layout | Compact composer                  | Attach a file beside the prompt and use the smaller controls below it.                                                                         |
 | Composer & layout | Separate effort & speed           | Adjust effort and speed beside the model picker when the model supports them.                                                                  |
@@ -59,6 +60,8 @@ Keep the build folder in place. You can close the terminal after the build finis
 | Images            | Slide to compare                  | Drag the divider between matching **Before** and **After** images, or choose **Show side by side**.                                            |
 
 **HTML citations** work independently of the switches. Select text in a rendered HTML preview and use the citation action to reference it in your next prompt.
+
+**Keep status bars last** recognizes final Markdown alerts with bold headings matching their type (Caution / Went wrong, Warning / Needs your yes, Important / Your call, Note / Open, Tip / Done). Only successful runs release alerts. Turn the switch off to see alerts from failed or interrupted runs. Ordinary quotes and fenced examples stay in place. The switch only changes the display.
 
 Kilim and Evening mode infer work from names such as `Office` for an environment, `work-` for a repository prefix or `TASK-123` in a thread title. These guesses may differ from how you organize projects. You can [adjust the rules](apps/web/src/extras/evening.logic.ts) and rebuild.
 
