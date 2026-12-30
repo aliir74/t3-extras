@@ -61,7 +61,7 @@ Keep the build folder in place. You can close the terminal after the build finis
 
 **HTML citations** work independently of the switches. Select text in a rendered HTML preview and use the citation action to reference it in your next prompt.
 
-**Keep status bars last** recognizes final Markdown alerts with bold headings matching their type (Caution / Went wrong, Warning / Needs your yes, Important / Your call, Note / Open, Tip / Done). Ordinary quotes and fenced examples stay in place. The switch only changes the display.
+**Keep status bars last** recognizes final Markdown alerts with bold headings matching their type (Caution / Went wrong, Warning / Needs your yes, Important / Your call, Note / Open, Tip / Done). Only successful runs release alerts. Turn the switch off to see alerts from failed or interrupted runs. Ordinary quotes and fenced examples stay in place. The switch only changes the display.
 
 Kilim and Evening mode infer work from names such as `Office` for an environment, `work-` for a repository prefix or `TASK-123` in a thread title. These guesses may differ from how you organize projects. You can [adjust the rules](apps/web/src/extras/evening.logic.ts) and rebuild.
 

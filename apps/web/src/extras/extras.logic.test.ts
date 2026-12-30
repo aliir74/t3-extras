@@ -274,6 +274,34 @@ describe("Closing status alerts", () => {
       expect(texts([entry])).toEqual([body]);
     }
   });
+  it("keeps inherited replies visible when the parent run is absent", () => {
+    if (first.kind !== "message" || !first.projectedItem) throw new Error("Expected a reply");
+    const inherited = {
+      ...first,
+      projectedItem: { ...first.projectedItem, visibility: "inherited" as const },
+    };
+    expect(texts([inherited], [])).toEqual([first.message.text]);
+  });
+  it("keeps only the latest alerts across a steer in the same run", () => {
+    const steer = {
+      kind: "message",
+      message: { role: "user", inputIntent: "steer", runId, text: "Revise" },
+    } as TimelineEntry;
+    expect(texts([first, steer, answer("2", "Revised.\n\n" + open)])).toEqual([
+      "The review is ready.",
+      "Revise",
+      "Revised.\n\n" + open,
+    ]);
+  });
+  it("holds alerts while a trailing verification line streams", () => {
+    const marker = "~~no-visual: test only~~";
+    if (first.kind !== "message") throw new Error("Expected a reply");
+    for (let i = 1; i <= marker.length; i++) {
+      expect(
+        streamingBody(first.message.text + "\n\n" + marker.slice(0, i), first.projectedItem),
+      ).not.toContain("[!WARNING]");
+    }
+  });
   it("works with any provider phase and no hook notice, including multiple corrections", () => {
     const done = "> [!TIP]\n> **Done**\n> - ✅ **Review**";
     for (const phase of [undefined, "commentary", "final_answer"]) {

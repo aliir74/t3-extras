@@ -30,7 +30,13 @@ export function splitStatus(text: string, streaming = false) {
   if (!text.includes("> [!") && !(streaming && /> *\[?\s*$/.test(text))) return null;
   const generated = splitGeneratedImages(text);
   const trimmed = (generated?.body ?? text).trimEnd().replaceAll("\r\n", "\n");
-  const content = trimmed.replace(/\n~~no-visual:[^\n]+~~$/i, "").trimEnd();
+  const line = trimmed.slice(trimmed.lastIndexOf("\n") + 1);
+  const partialMarker =
+    streaming && ("~~no-visual:".startsWith(line.toLowerCase()) || /^~~no-visual:/i.test(line));
+  const content =
+    partialMarker || /^~~no-visual:.+~~$/i.test(line)
+      ? trimmed.slice(0, -line.length).trimEnd()
+      : trimmed;
   const parts = content.split(/\n[ \t]*\n+|\n(?=> \[!)/);
   let start = parts.length;
   while (start) {
@@ -66,7 +72,11 @@ export function splitStatus(text: string, streaming = false) {
 }
 
 function eligible(item: Answer["projectedItem"]) {
-  return item?.item.type === "assistant_message" && item.item.delivery !== "async";
+  return (
+    item?.visibility !== "inherited" &&
+    item?.item.type === "assistant_message" &&
+    item.item.delivery !== "async"
+  );
 }
 
 // Deltas can bypass timeline projection entirely and only wake the mounted row.
@@ -141,7 +151,12 @@ export function withClosingStatus(
   }
   for (const entry of entries) {
     if (entry.kind === "message" && entry.message.role === "user") {
-      if (pending.size) release();
+      if (
+        pending.size &&
+        entry.message.inputIntent !== "steer" &&
+        entry.message.inputIntent !== "promoted_queued_to_steer"
+      )
+        release();
       continue;
     }
     if (entry.kind === "html-render" || entry.kind === "mcp-app" || entry.kind === "home-widget") {
