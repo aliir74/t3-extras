@@ -8,6 +8,7 @@ See the [setup and usage guide](../../../../README.md) for installation and exam
 | Separate effort & speed           | `../components/chat/ComposerControlsBar.tsx`                          |
 | Compact composer                  | `../components/chat/ChatComposer.tsx`, `extras.css`                   |
 | Compact sidebar                   | `../components/Sidebar.tsx`, `extras.css`                             |
+| Group color background            | `../components/Sidebar.tsx`, `extrasStore.ts`                         |
 | Workspace tray                    | `../components/chat/ThreadDetailsPanel.tsx`, `extras.css`             |
 | Evening mode                      | `EveningMode.tsx`, `evening.logic.ts`, `useThreadKinds.ts`            |
 | Return to a thread (Tether)       | `Tether.tsx`, `tether.logic.ts`                                       |
