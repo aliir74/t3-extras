@@ -65,8 +65,13 @@ export const EXTRA_GROUPS = [
   {
     id: "threads",
     title: "Threads",
-    summary: "Tether, Story spine, Kilim",
+    summary: "Inline replies, Tether, Story spine, Kilim",
     items: [
+      {
+        id: "inlineReplies",
+        label: "Inline replies",
+        hint: "Send a choice from an HTML card directly to this thread.",
+      },
       {
         id: "tether",
         label: "Return to a thread",

@@ -11,6 +11,7 @@ import {
 } from "../ChatView.logic";
 import { FileLinkOpenerContext } from "../files/fileLinkOpener";
 import { openFileLinkFromChat } from "../files/FilePreviewDialog";
+import { InlineReplyContext } from "../../extras/InlineReply";
 import { MessagesTimeline } from "./MessagesTimeline";
 
 /**
@@ -26,6 +27,7 @@ export function ThreadTimeline({
   activeThreadKey,
   syncing,
   detailLoading,
+  inlineReply,
   ...timelineProps
 }: Omit<ComponentProps<typeof MessagesTimeline>, "timelineEntries"> & {
   /** Null until the thread's detail may load; see resolveThreadDetailRef. */
@@ -35,6 +37,7 @@ export function ThreadTimeline({
   /** A local draft's optimistic rows; null for a server thread. */
   draftEntries: ReadonlyArray<TimelineEntry> | null;
   activeThreadKey: string | null;
+  inlineReply: React.ContextType<typeof InlineReplyContext>;
   syncing: boolean;
   detailLoading: boolean;
 }) {
@@ -66,7 +69,9 @@ export function ThreadTimeline({
   }, [activeThreadKey, detailLoading, entries]);
   return (
     <FileLinkOpenerContext value={openFileLinkFromChat}>
-      <MessagesTimeline {...timelineProps} syncing={syncing} timelineEntries={displayedEntries} />
+      <InlineReplyContext value={inlineReply}>
+        <MessagesTimeline {...timelineProps} syncing={syncing} timelineEntries={displayedEntries} />
+      </InlineReplyContext>
     </FileLinkOpenerContext>
   );
 }

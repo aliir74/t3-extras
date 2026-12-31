@@ -469,7 +469,12 @@ export function HtmlRenderTimelineRow({
         }
       >
         <HtmlRenderFrame
-          key={row.htmlRender.attachmentId}
+          key={JSON.stringify([ctx.routeThreadKey, row.id, row.htmlRender.attachmentId])}
+          replyOrigin={
+            threadRef && row.runId && ctx.canOperateThread
+              ? { threadKey: ctx.routeThreadKey, runId: row.runId }
+              : undefined
+          }
           environmentId={ctx.activeThreadEnvironmentId}
           htmlRender={row.htmlRender}
           threadRef={threadRef ?? undefined}

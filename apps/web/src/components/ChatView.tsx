@@ -397,6 +397,7 @@ import { NativeChildWorkDialog } from "./chat/NativeChildWorkDialog";
 import { ProviderSubagentBar } from "./chat/ProviderSubagentBar";
 import { getTriggerDisplayModelName } from "./chat/providerIconUtils";
 import { resolveScrollToEndClearance } from "./composerFooterLayout";
+import type { ReplyTarget } from "../extras/InlineReply";
 import { TetherStrip } from "../extras/Tether";
 import { ChatHeader } from "./chat/ChatHeader";
 import { useSideChat } from "./chat/useSideChat";
@@ -2294,7 +2295,7 @@ export default function ChatView(props: ChatViewProps) {
     scheduleComposerFocusStable();
   };
   const insertArtifactTemplateStable = useStableCallback(insertArtifactTemplate);
-  const sendAppMessage = async (text: string) => {
+  const sendAppMessage = async (text: string, source: "app" | "card" = "app") => {
     if (!isServerThread || activeThreadId === null) {
       throw new Error(gt`Messages from apps need a started thread.`);
     }
@@ -2304,8 +2305,9 @@ export default function ChatView(props: ChatViewProps) {
         threadId: activeThreadId,
         message: { messageId: newMessageId(), role: "user", text, attachments: [] },
         runtimeMode,
-        interactionMode: DEFAULT_INTERACTION_MODE,
-        dispatchMode: "queue",
+        interactionMode:
+          source === "card" ? serverThread.interactionMode : DEFAULT_INTERACTION_MODE,
+        dispatchMode: source === "card" ? "start" : "queue",
       },
     });
     if (result._tag === "Failure") {
@@ -3940,6 +3942,44 @@ export default function ChatView(props: ChatViewProps) {
         message.inputIntent === "queued_turn" &&
         !serverProjection?.messages.some((committed) => committed.id === message.id),
     );
+  const replyTarget =
+    canOperateThread &&
+    !isProviderSubagent &&
+    activeThreadKey === routeThreadKey &&
+    serverThread?.archivedAt === null &&
+    activeLatestRun?.status === "completed" &&
+    serverThread.latestRun?.runId === activeLatestRun.runId &&
+    latestRunSettled &&
+    !isWorking &&
+    !isSendBusy &&
+    !hasQueuedTurns &&
+    !queuedRunEdit.isEditing &&
+    !isRevertingCheckpoint &&
+    !activeEnvironmentUnavailable &&
+    !threadDetailLoading &&
+    threadSyncPhase === null &&
+    pendingApprovals.length === 0 &&
+    pendingUserInputs.length === 0 &&
+    !serverThread.hasPendingUserInput &&
+    !serverThread.hasPendingApprovals
+      ? { threadKey: activeThreadKey, runId: activeLatestRun.runId }
+      : null;
+  // A timeline can remount its cards before the next run reaches the client.
+  const submittedReply = useRef<ReplyTarget | null>(null);
+  const sendInlineReply = useStableCallback(async (origin: ReplyTarget, text: string) => {
+    if (
+      replyTarget?.threadKey !== origin.threadKey ||
+      replyTarget.runId !== origin.runId ||
+      submittedReply.current?.runId === origin.runId
+    ) {
+      throw new Error("This reply is no longer available.");
+    }
+    submittedReply.current = origin;
+    await sendAppMessage(text, "card").catch((error: unknown) => {
+      if (submittedReply.current === origin) submittedReply.current = null;
+      throw error;
+    });
+  });
   const threadOwesWorkStable = useStableCallback(
     () => hasQueuedTurns || backgroundWorkHoldsCompletion(pendingBackgroundTasks),
   );
@@ -4299,6 +4339,7 @@ export default function ChatView(props: ChatViewProps) {
             >
               <ThreadWorkspaceMutationIdProvider workspace={threadWorkspace}>
                 <ThreadTimeline
+                  inlineReply={replyTarget ? { target: replyTarget, send: sendInlineReply } : null}
                   turnNavigationRef={turnNavigationRef}
                   pendingApprovals={pendingApprovals}
                   heldApprovalRequestIds={heldApprovalRequestIds}
