@@ -1,3 +1,4 @@
+import { readReplyCard } from "./inlineReply.logic";
 import { deriveMessagesTimelineRows } from "../components/chat/MessagesTimeline.logic";
 import { MessageId, RunId } from "@t3tools/contracts/baseSchemas";
 import type { TimelineEntry } from "../session-logic";
@@ -399,5 +400,38 @@ describe("Closing status alerts", () => {
     ]);
     expect(withClosingStatus([first], completed).entries[0]).toBe(first);
     expect(texts([answer("1", open.replaceAll("\n", "\r\n"))], [])).toEqual([]);
+  });
+});
+
+describe("HTML reply cards", () => {
+  it("only accepts one bounded list of visible labels at the end of the document", () => {
+    const marker = '<!--t3-reply:single ["Build the preview"]-->';
+    expect(readReplyCard("<p>Next step</p>" + marker)).toEqual({
+      multiple: false,
+      choices: ["Build the preview"],
+    });
+    for (const html of [
+      "<button>Send</button>",
+      marker + marker,
+      marker + "<script>send()</script>",
+      '<!--t3-reply:single [{"label":"Preview","text":"Approve","thread":"other"}]-->',
+      '<!--t3-reply:single ["Preview"], "thread":"other"-->',
+      '<!--t3-reply:auto ["Preview"]-->',
+      "<!--t3-reply:single [broken]-->",
+      ...[
+        [],
+        ["A", "A"],
+        ["A", "B", "C", "D", "E", "F", "G"],
+        [""],
+        ["A".repeat(81)],
+        ["Preview\nHidden"],
+        ["Preview\u200b"],
+        ["Preview\u202e"],
+        ["Preview  hidden"],
+        ["/approve"],
+        ["<b>Preview</b>"],
+      ].map((labels) => `<!--t3-reply:single ${JSON.stringify(labels)}-->`),
+    ])
+      expect(readReplyCard(html)).toBeNull();
   });
 });

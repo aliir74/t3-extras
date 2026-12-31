@@ -408,6 +408,7 @@ type HtmlRenderDocumentProps = {
 };
 
 export interface HtmlRenderDocumentBridge {
+  readonly onMarkup?: (html: string | null) => void;
   readonly url: string;
   readonly fullscreen: boolean;
   /**
@@ -433,6 +434,7 @@ export function HtmlRenderDocument({ bridge, ...props }: HtmlRenderDocumentProps
     initial.bridge === undefined ? { src: initial.src } : null,
   );
   // Built once: a theme change reaches the page by message, and must not reload it.
+  const reportMarkup = useEffectEvent((html: string | null) => bridge?.onMarkup?.(html));
   const buildPage = useEffectEvent((html: string, fullscreen: boolean) =>
     htmlRenderBridgedPage(html, {
       fullscreen,
@@ -447,6 +449,7 @@ export function HtmlRenderDocument({ bridge, ...props }: HtmlRenderDocumentProps
     void loadHtmlRenderMarkup(initial.bridge.url, { signal: controller.signal }).then((html) => {
       if (controller.signal.aborted) return;
       const srcDoc = html === null ? null : buildPage(html, fullscreen);
+      if (srcDoc !== null) reportMarkup(html);
       setPage(srcDoc === null ? { src: initial.src } : { srcDoc });
     });
     return () => controller.abort();
@@ -459,7 +462,10 @@ export function HtmlRenderDocument({ bridge, ...props }: HtmlRenderDocumentProps
     fallingBackRef.current = true;
     const src = await Promise.resolve(freshSrc()).catch(() => null);
     // Without a URL the bridged page stays: it rendered, and only what the CSP blocked is missing.
-    if (src !== null) setPage({ src });
+    if (src !== null) {
+      reportMarkup(null);
+      setPage({ src });
+    }
   };
   if (page === null) return null;
   const bridged = page.srcDoc !== undefined;

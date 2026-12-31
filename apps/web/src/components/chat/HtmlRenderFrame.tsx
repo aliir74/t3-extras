@@ -20,6 +20,8 @@ import {
   type RefObject,
 } from "react";
 
+import { InlineReply, type ReplyTarget } from "~/extras/InlineReply";
+import { readReplyCard, type ReplyCard } from "~/extras/inlineReply.logic";
 import { useAssetUrlRefresh } from "~/assets/assetUrls";
 import { useLongLivedAssetUrl } from "~/assets/longLivedAssetUrls";
 import { useOpenAssetUrlState } from "~/assets/openAssetUrl";
@@ -73,6 +75,7 @@ function ExpandedHtmlRender(
 export function HtmlRenderFrame(props: {
   readonly environmentId: EnvironmentId;
   readonly htmlRender: HtmlRenderReference;
+  readonly replyOrigin?: ReplyTarget | undefined;
   readonly threadRef: ScopedThreadRef | undefined;
   readonly onFullscreenChange?: (fullscreen: boolean) => void;
   /** Lets the reader cite text selected in the page. */
@@ -81,6 +84,8 @@ export function HtmlRenderFrame(props: {
   readonly bridgeRef?: RefObject<HtmlRenderBridge | null> | undefined;
 }) {
   const gt = useGT();
+  const [card, setCard] = useState<ReplyCard | null>(null);
+  const onMarkup = (html: string | null) => setCard(html === null ? null : readReplyCard(html));
   const { attachmentId, title } = props.htmlRender;
   const [width, setWidth] = useState(HTML_RENDER_COLUMN_WIDTH);
   const boxRef = useRef<HTMLDivElement | null>(null);
@@ -213,14 +218,16 @@ export function HtmlRenderFrame(props: {
     return () => onFullscreenChange?.(false);
   }, [expanded, onFullscreenChange]);
 
-  return (
+  const frame = (
     <div ref={observeBox} className="group/html-render relative" style={{ height }}>
       {src !== null ? (
         <>
           <HtmlRenderDocument
             src={src}
             // The bridge also answers citation reveals, so any page in a thread loads it.
-            bridge={props.threadRef ? { url: src, fullscreen: false, freshSrc } : undefined}
+            bridge={
+              props.threadRef ? { url: src, fullscreen: false, freshSrc, onMarkup } : undefined
+            }
             title={title}
             threadRef={props.threadRef}
             frameRef={frameRef}
@@ -303,5 +310,13 @@ export function HtmlRenderFrame(props: {
         </p>
       ) : null}
     </div>
+  );
+  return (
+    <>
+      {frame}
+      {card && props.replyOrigin && !expanded ? (
+        <InlineReply origin={props.replyOrigin} card={card} />
+      ) : null}
+    </>
   );
 }
