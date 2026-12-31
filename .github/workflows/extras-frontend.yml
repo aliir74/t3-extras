@@ -1,0 +1,74 @@
+name: Extras frontend policy
+
+on:
+  pull_request_target:
+    branches: [extras]
+    types: [opened, reopened, synchronize, edited, ready_for_review]
+  push:
+    branches: [extras]
+
+permissions:
+  contents: read
+  statuses: write
+
+# Serialize status writes for the same head. Push audits run independently.
+concurrency:
+  group: extras-frontend-${{ github.event.pull_request.head.sha || github.run_id }}
+
+jobs:
+  guard:
+    if: github.repository == 'aliir74/t3-extras'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      BASE: ${{ github.event.before }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.after }}
+    steps:
+      # pull_request_target runs on the default branch. Publish the result
+      # explicitly on the proposed commit so a strict branch rule can require it.
+      - name: Mark PR head pending
+        if: github.event_name == 'pull_request_target'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" --silent \
+            -f context=extras/frontend-only -f state=pending \
+            -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+
+      - name: Check trees with the previous Extras policy
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          git clone --bare --single-branch --branch extras --no-tags --filter=blob:none \
+            "https://github.com/$GITHUB_REPOSITORY.git" policy.git
+          cd policy.git
+          if [[ -n "$PR_NUMBER" ]]; then
+            BASE=$(git rev-parse refs/heads/extras)
+            git fetch --no-tags origin "refs/pull/$PR_NUMBER/head"
+            test "$(git rev-parse FETCH_HEAD)" = "$HEAD_SHA"
+          fi
+          # Only the installation push lacks a previous policy. Audit its exact additions.
+          if [[ -z "$PR_NUMBER" && "$BASE" == 555dafbebe3fd49ca947d16ec48d0decf71d781a ]]; then
+            git diff --no-renames --name-status "$BASE" "$HEAD_SHA" > actual
+            printf 'A\t%s\n' .github/extras-upstream .github/scripts/extras-frontend.py \
+              .github/scripts/extras-frontend.test.py .github/workflows/extras-frontend.yml > expected
+            diff -u expected actual
+          else
+            git show "$BASE:.github/scripts/extras-frontend.py" > extras-frontend.py
+            git show "$BASE:.github/scripts/extras-frontend.test.py" > extras-frontend.test.py
+            python3 -I extras-frontend.test.py
+            python3 -I extras-frontend.py "$BASE" "$HEAD_SHA"
+          fi
+          if [[ -n "$PR_NUMBER" ]]; then
+            test "$(git ls-remote origin refs/heads/extras | cut -f1)" = "$BASE"
+          fi
+
+      - name: Report PR head result
+        if: always() && github.event_name == 'pull_request_target'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATE: ${{ job.status == 'success' && 'success' || 'failure' }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" --silent \
+            -f context=extras/frontend-only -f state="$STATE" \
+            -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
