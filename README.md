@@ -52,6 +52,7 @@ Keep the build folder in place. You can close the terminal after the build finis
 | Composer & layout | Compact composer                  | Attach a file beside the prompt and use the smaller controls below it.                                                                         |
 | Composer & layout | Separate effort & speed           | Adjust effort and speed beside the model picker when the model supports them.                                                                  |
 | Composer & layout | Compact sidebar                   | Scan threads by title and project icon, with the project name underneath.                                                                      |
+| Composer & layout | Group color background            | Tint a group and its threads using the group icon color. Emoji and iconless groups stay plain.                                                 |
 | Composer & layout | Workspace tray                    | Check usage limits and context beside the thread's workspace actions.                                                                          |
 | Threads           | Return to a thread (Tether)       | After spending two minutes in a thread, switch away. Use **Go back** in the strip to return.                                                   |
 | Threads           | Jump to key moments (Story spine) | In a thread with at least three prompts, click a prompt under the brief to jump to it.                                                         |

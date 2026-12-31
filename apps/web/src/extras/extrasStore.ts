@@ -51,6 +51,11 @@ export const EXTRA_GROUPS = [
         hint: "Show the thread title and project icon above the project name.",
       },
       {
+        id: "groupTint",
+        label: "Group color background",
+        hint: "Tint each group and its threads with the group icon’s color.",
+      },
+      {
         id: "workspace",
         label: "Workspace tray",
         hint: "Show usage limits and context with workspace actions.",

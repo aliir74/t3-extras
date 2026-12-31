@@ -1663,6 +1663,53 @@ describe("sidebar thread group collapse", () => {
 });
 
 describe("sidebar thread group rows", () => {
+  it("keeps group tint after desktop settings drop the retired preference", async () => {
+    const previous = useExtras.getState();
+    await using _restore = {
+      [Symbol.asyncDispose]: async () => {
+        await act(() => useExtras.setState(previous, true));
+      },
+    };
+    const activeProject = project("active");
+    vi.mocked(useProjects).mockReturnValue([activeProject]);
+    vi.mocked(useQuietThreadShells).mockReturnValue([
+      makeThreadFixture({
+        environmentId: activeProject.environmentId,
+        projectId: activeProject.id,
+        id: ThreadId.make("tinted-thread"),
+        title: "Grouped thread",
+        group: {
+          id: "tint",
+          name: "Tint",
+          icon: { kind: "lucide", name: "folder-code", color: "orange" },
+        },
+      }),
+    ]);
+    vi.mocked(useServerConfigEnvironmentIds).mockReturnValue(
+      new Set([activeProject.environmentId]),
+    );
+    previous.setEnabled(true);
+    previous.setOn("groupTint", true);
+    await using screen = await render(
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>,
+    );
+    const tintedRows = () =>
+      Array.from(screen.container.querySelectorAll("li")).filter((row) =>
+        row.classList.contains("before:bg-orange-500/8"),
+      ).length;
+    await expect.poll(tintedRows).toBe(2);
+    await act(() => previous.setOn("groupTint", false));
+    expect(tintedRows()).toBe(0);
+    await act(async () => {
+      await useExtras.persist.rehydrate();
+    });
+    expect(tintedRows()).toBe(0);
+    await act(() => previous.setOn("groupTint", true));
+    expect(tintedRows()).toBe(2);
+  });
+
   // regression: #62559 grouped rows drew the project icon after the layout hid it
   it("hides the project icon on a grouped row when the layout hides it", async () => {
     using _layout = useSavedLayout();

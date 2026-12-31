@@ -1,3 +1,4 @@
+import { useExtras } from "~/extras/extrasStore";
 import {
   backgroundCompactionDescription,
   managedCapabilityDenial,
@@ -142,8 +143,8 @@ function ThreadGroupsRow() {
 
 function ThreadGroupTintRow() {
   const searchableSetting = useSearchableSetting();
-  const settings = useScopedSettings();
-  const updateSettings = useUpdateScopedSettings();
+  const checked = useExtras((state) => state.on.groupTint);
+  const setOn = useExtras((state) => state.setOn);
   const gt = useGT();
   return (
     <SettingsRow
@@ -152,10 +153,8 @@ function ThreadGroupTintRow() {
       description={gt`Tint a thread group and its threads with the group's icon color.`}
       control={
         <Switch
-          checked={settings.sidebarThreadGroupTint}
-          onCheckedChange={(checked) =>
-            updateSettings({ sidebarThreadGroupTint: Boolean(checked) })
-          }
+          checked={checked}
+          onCheckedChange={(checked) => setOn("groupTint", Boolean(checked))}
           aria-label={gt`Group color background`}
         />
       }
