@@ -12,6 +12,12 @@ GUARD = {
 }
 UPSTREAM = "https://github.com/pingdotgg/t3code.git"
 FILE = b"100644"
+# Vite imports branding during the build. Mobile generators read the other two.
+BUILD_INPUTS = {
+    b"apps/web/src/branding.logic.ts",
+    b"apps/web/src/pierre-icons.ts",
+    b"apps/web/src/components/composerinlinechip.ts",
+}
 SOURCE = re.compile(
     rb"apps/web/src/(?:[\w$-]+(?:\.[\w$-]+)*/)*"
     rb"[\w$-]+(?:\.[\w$-]+)*\.(?:tsx?|css|html|svg|png|glb|mp3)"
@@ -50,6 +56,7 @@ def upstream_pin(entries):
 def frontend(path, before, after):
     return (
         (SOURCE.fullmatch(path) or TRANSLATION.fullmatch(path))
+        and path.lower() not in BUILD_INPUTS
         and b"/node_modules/" not in path.lower()
         and not path.lower().endswith((b".config.ts", b".config.tsx"))
         and all(entry is None or entry[0] == FILE for entry in (before, after))
