@@ -5,6 +5,7 @@ import subprocess
 import sys
 
 PIN = b".github/extras-upstream"
+GUIDES = {b"README.md", b"apps/web/src/extras/README.md"}
 GUARD = {
     b".github/workflows/extras-frontend.yml",
     b".github/scripts/extras-frontend.py",
@@ -54,6 +55,8 @@ def upstream_pin(entries):
 
 
 def frontend(path, before, after):
+    if path in GUIDES:
+        return all(entry is not None and entry[0] == FILE for entry in (before, after))
     return (
         (SOURCE.fullmatch(path) or TRANSLATION.fullmatch(path))
         and path.lower() not in BUILD_INPUTS
