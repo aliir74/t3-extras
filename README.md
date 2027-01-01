@@ -1,6 +1,6 @@
 # T3 Extras
 
-An unofficial custom frontend for [T3 Code desktop](https://github.com/pingdotgg/t3code). It adds 13 switches for the sidebar, composer and chat, plus text citations in HTML previews. You keep your existing desktop app, agents and threads.
+An unofficial custom frontend for [T3 Code desktop](https://github.com/pingdotgg/t3code). It adds 15 switches for the sidebar, composer and chat, plus text citations in HTML previews. You keep your existing desktop app, agents and threads.
 
 This independent fork is not affiliated with, maintained by or endorsed by T3 Tools, Inc.
 
@@ -35,13 +35,13 @@ This revision is based on T3 Code Nightly `0.1.18-nightly.20261224.6733`. Check 
 
 2. Save any unsent drafts. In the desktop app, choose **View → Use Custom Frontend…**.
 3. Choose **Browse…** and select the **t3-extras/apps/web/dist** folder containing `index.html`. Choose **Trust and Use**. The window reloads.
-4. Open the **wand** at the bottom of the sidebar. All 13 switches start on. Open a section to change its switches. Your choices stay on this device.
+4. Open the **wand** at the bottom of the sidebar. All 15 switches start on. Open a section to change its switches. Your choices stay on this device.
 
 Keep the build folder in place. You can close the terminal after the build finishes.
 
 ## What the switches do
 
-**Focus** opens first. The other headings preview their settings. Hover over a switch for details. The switch beside **Extras** pauses all 13 features. Turn it back on to restore your choices.
+**Focus** opens first. The other headings preview their settings. Hover over a switch for details. The switch beside **Extras** pauses all 15 features. Turn it back on to restore your choices.
 
 | Section           | Switch                            | How to use it                                                                                                                                  |
 | ----------------- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -54,11 +54,14 @@ Keep the build folder in place. You can close the terminal after the build finis
 | Composer & layout | Compact sidebar                   | Scan threads by title and project icon, with the project name underneath.                                                                      |
 | Composer & layout | Group color background            | Tint a group and its threads using the group icon color. Emoji and iconless groups stay plain.                                                 |
 | Composer & layout | Workspace tray                    | Check usage limits and context beside the thread's workspace actions.                                                                          |
+| Threads           | Inline replies                    | Send a choice from an HTML card to the current thread.                                                                                         |
 | Threads           | Return to a thread (Tether)       | After spending two minutes in a thread, switch away. Use **Go back** in the strip to return.                                                   |
 | Threads           | Jump to key moments (Story spine) | In a thread with at least three prompts, click a prompt under the brief to jump to it.                                                         |
 | Threads           | Weave finished threads (Kilim)    | Settle a thread, then hover over the rug to see your counts.                                                                                   |
 | Images            | Fold generated images             | Expand the image count after a closing alert to see unlabeled images appended by Codex. Labeled images stay in place.                          |
 | Images            | Slide to compare                  | Drag the divider between matching **Before** and **After** images, or choose **Show side by side**.                                            |
+
+**Inline replies** appear below supported HTML cards in the latest reply. On a single-choice card, clicking a choice sends it immediately. On a multiple-choice card, select the options you want, then click the combined reply under **Send this reply**.
 
 **HTML citations** work independently of the switches. Select text in a rendered HTML preview and use the citation action to reference it in your next prompt.
 
