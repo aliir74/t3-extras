@@ -11,6 +11,7 @@ See the [setup and usage guide](../../../../README.md) for installation and exam
 | Group color background            | `../components/Sidebar.tsx`, `extrasStore.ts`                         |
 | Workspace tray                    | `../components/chat/ThreadDetailsPanel.tsx`, `extras.css`             |
 | Evening mode                      | `EveningMode.tsx`, `evening.logic.ts`, `useThreadKinds.ts`            |
+| Inline replies                    | `InlineReply.tsx`, `inlineReply.logic.ts`                             |
 | Return to a thread (Tether)       | `Tether.tsx`, `tether.logic.ts`                                       |
 | Jump to key moments (Story spine) | `StorySpine.tsx`, `spine.logic.ts`                                    |
 | Dim panels while typing           | `quietMargins.ts`, `extras.css`                                       |

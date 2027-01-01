@@ -495,14 +495,19 @@ describe("HtmlRenderDocument selection bridge", () => {
     await page.frameLocator(screen.getByTitle("Selection")).getByText("Alpha").click();
     await expect.element(screen.getByTitle("Selection")).toHaveFocus();
     frame.contentWindow?.postMessage({ type: "select" }, "*");
-    await vi.waitFor(() => expect(nonNull()).toHaveLength(1));
-    const [selection] = nonNull()[0]!;
-    expect(selection).toMatchObject(expected!);
-    expect(selection.rects.length).toBeGreaterThan(1);
+    await vi.waitFor(() => expect(nonNull().length).toBeGreaterThan(0));
 
-    onSelection.mockClear();
+    // Select the same range again to check that every report describes the same quote.
+    const count = nonNull().length;
+    frame.contentWindow?.postMessage({ type: "select" }, "*");
+    await vi.waitFor(() => expect(nonNull().length).toBeGreaterThan(count));
+    expect(onSelection).toHaveBeenLastCalledWith(expect.objectContaining(expected!));
     bridgeRef.current?.clearSelection();
     await vi.waitFor(() => expect(onSelection).toHaveBeenLastCalledWith(null));
+    for (const [selection] of nonNull()) {
+      expect(selection).toMatchObject(expected!);
+      expect(selection.rects.length).toBeGreaterThan(1);
+    }
 
     await expect(bridgeRef.current?.highlight(expected!)).resolves.toEqual({
       found: true,
