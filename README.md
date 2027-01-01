@@ -61,7 +61,9 @@ Keep the build folder in place. You can close the terminal after the build finis
 | Images            | Fold generated images             | Expand the image count after a closing alert to see unlabeled images appended by Codex. Labeled images stay in place.                          |
 | Images            | Slide to compare                  | Drag the divider between matching **Before** and **After** images, or choose **Show side by side**.                                            |
 
-**Inline replies** appear below supported HTML cards in the latest reply. On a single-choice card, clicking a choice sends it immediately. On a multiple-choice card, select the options you want, then click the combined reply under **Send this reply**.
+**Inline replies** appear below HTML cards that opt in, only in the latest completed reply while the thread is idle. On a single-choice card, clicking a choice sends it immediately. On a multiple-choice card, select the options you want, then click the combined reply under **Send this reply**.
+
+To add buttons, pass the [example card](apps/web/src/extras/inline-reply.example.html) to `html_render` or end your HTML with a single line like `<!--t3-reply:single ["Build the preview","Show the plan"]-->`. Use `multiple` instead of `single` to allow several choices. Use one to six distinct labels of up to 80 characters each.
 
 **HTML citations** work independently of the switches. Select text in a rendered HTML preview and use the citation action to reference it in your next prompt.
 

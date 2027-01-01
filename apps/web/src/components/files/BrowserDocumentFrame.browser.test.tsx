@@ -497,7 +497,7 @@ describe("HtmlRenderDocument selection bridge", () => {
     frame.contentWindow?.postMessage({ type: "select" }, "*");
     await vi.waitFor(() => expect(nonNull().length).toBeGreaterThan(0));
 
-    // The bridge can remeasure the same range on another animation frame.
+    // Select the same range again to check that every report describes the same quote.
     const count = nonNull().length;
     frame.contentWindow?.postMessage({ type: "select" }, "*");
     await vi.waitFor(() => expect(nonNull().length).toBeGreaterThan(count));
