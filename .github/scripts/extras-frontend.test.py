@@ -35,6 +35,8 @@ class FrontendPolicy(unittest.TestCase):
         self.git("checkout", "-q", "-b", "extras", self.old)
         self.write(PIN, self.old + "\n")
         self.write(".github/workflows/extras-frontend.yml")
+        self.write("README.md")
+        self.write("apps/web/src/extras/README.md")
         self.base = self.commit()
 
     def git(self, *args):
@@ -65,6 +67,24 @@ class FrontendPolicy(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0, output)
             self.assertIn(error, output)
 
+    def test_existing_guides_accept_text_edits(self):
+        self.write("README.md", "Setup")
+        self.write("apps/web/src/extras/README.md", "Switches")
+        self.check()
+
+    def test_guides_cannot_be_removed_or_replaced(self):
+        for name in ("README.md", "apps/web/src/extras/README.md"):
+            path = self.root / name
+            with self.subTest(name=name):
+                path.unlink()
+                self.check(name)
+                path.symlink_to("other")
+                self.check(name)
+                self.git("reset", "--hard", self.base)
+                path.chmod(0o755)
+                self.check(name)
+                self.git("reset", "--hard", self.base)
+
     def test_web_rename_add_delete(self):
         self.git("mv", WEB, "apps/web/src/$thread.browser.test.tsx")
         self.write("apps/web/src/i18n/translations/pt-BR.json")
@@ -80,6 +100,9 @@ class FrontendPolicy(unittest.TestCase):
             "native/a.rs",
             "packages/shared/a.ts",
             "pnpm-lock.yaml",
+            "docs/README.md",
+            "apps/web/src/README.md",
+            "apps/web/src/extras/other.md",
             "apps/web/package.json",
             "apps/web/vite.config.ts",
             "apps/web/src/package.json",
